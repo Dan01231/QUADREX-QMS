@@ -407,6 +407,7 @@
     "Документация (Спецификация)": "Documentation (Specification)",
     "Настройки": "Settings",
     "О проекте": "About",
+    "Лицензии компонентов": "Component licenses",
     "Реактор — Квадрупольный масс-фильтр": "Reactor — Quadrupole mass filter",
     "Реактор и квадрупольный масс-фильтр — панель управления": "Reactor and quadrupole mass filter — control panel",
     "HMI / Панель управления симулятором": "HMI / Simulator control panel",

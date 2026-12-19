@@ -63,11 +63,16 @@ for (const v of VENDORS) {
   notices.push(v.name + "\n" + read(v.license));
   inlinedJs += 1;
 }
+// В автономной поставке нет папки проекта. Включаем также лицензию
+// приложения и обе лицензии шрифтов, включая векторные контуры шкал.
+notices.unshift("QUADREX-QMS\n"+read("LICENSE"));
+notices.push("Manrope\n"+read("assets/fonts/manrope-license.txt"),read("docs/licenses/OFL-1.1.txt"));
 const licenseText = notices.join("\n\n").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
-// Библиотеки могут содержать строку </body> для экспорта. Вставляем перед тегом самого документа.
-const endBody = html.lastIndexOf("</body>");
-if (endBody < 0) throw new Error("Не найден конец body");
-html = html.slice(0,endBody) + `<template id="qx-library-licenses"><pre>${licenseText}</pre></template>\n` + html.slice(endBody);
+const startLicense=html.indexOf("<!-- qx:licenses -->");
+const endLicense=html.indexOf("<!-- /qx:licenses -->",startLicense);
+if(startLicense<0||endLicense<=startLicense)throw Error("Нет области для лицензий на вкладке «О проекте»");
+html=html.slice(0,startLicense)+'<pre tabindex="0" role="region" aria-labelledby="qx-license-title">'+
+  licenseText+'</pre>'+html.slice(endLicense+"<!-- /qx:licenses -->".length);
 
 // 2) таблица стилей -> <style>
 html = html.replace(

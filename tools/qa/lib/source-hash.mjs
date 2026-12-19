@@ -20,7 +20,7 @@ export function sourceHash(){
       hash.update(fs.readFileSync(full));
     }
   }
-  for(const input of ['index.html','src','assets','Images','package.json','package-lock.json'])hashTree(input);
+  for(const input of ['index.html','src','assets','Images','package.json','package-lock.json','LICENSE','docs/licenses/OFL-1.1.txt'])hashTree(input);
   hashTree('tools',true);
   hashTree('tests',true);
   return hash.digest('hex');

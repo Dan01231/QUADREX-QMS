@@ -13,3 +13,4 @@ Thumbs.db
 /reports/
 .env
 .env.*
+/examples/*.xlsx

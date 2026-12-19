@@ -143,6 +143,15 @@
   .page-full-inner ul{color:var(--text-dim); line-height:1.8; font-size:14px; padding-left:20px;}
   .page-full-inner li{margin-bottom:6px;}
   .page-full-inner .lead{color:var(--text-primary); font-size:15px;}
+  .qx-notices{margin:18px 0 8px;border-top:1px solid var(--border);padding-top:8px;}
+  .qx-notices summary{cursor:pointer;color:var(--text-primary);font-size:14px;font-weight:600;line-height:1.5;padding:8px 0;}
+  .qx-notices summary::marker{color:var(--text-dim);}
+  .qx-notices a{color:var(--text-primary);text-underline-offset:3px;}
+  .qx-notices pre{max-height:42vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;
+    padding:12px 14px;margin:6px 0;background:var(--bg-primary,transparent);color:var(--text-dim);border:1px solid var(--border);
+    font:13px/1.6 Consolas,monospace;border-radius:6px;}
+  .qx-notices :focus-visible{outline:2px solid var(--text-primary);outline-offset:2px;}
+
   .eq-box{background:var(--bg-panel-raised); border:1px solid var(--border); border-radius:8px;
     padding:14px 18px; font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--text-primary);
     margin:10px 0 16px; overflow-x:auto; white-space:pre;}
