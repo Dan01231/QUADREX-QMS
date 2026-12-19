@@ -12,6 +12,8 @@ Name "QUADREX-QMS ${VERSION}"
 OutFile "${RELEASE}\Quadrex-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\QUADREX-QMS"
 RequestExecutionLevel user
+; Один и тот же выпуск не должен зависеть от времени копирования HTML и PDF.
+SetDateSave off
 SetCompressor /SOLID lzma
 SetCompressorDictSize 16
 BrandingText "QUADREX-QMS"
