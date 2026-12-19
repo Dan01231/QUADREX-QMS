@@ -1,0 +1,33 @@
+{
+  "units": "mm",
+  "sceneUnitMm": 10,
+  "mainQuadrupole": {
+    "r0": 4,
+    "rodRadius": 4.5872,
+    "rodLength": 300,
+    "housingRadius": 30,
+    "centralChainLength": 471,
+    "changed": false
+  },
+  "MVP015-2": {
+    "envelopeLWH": [
+      287,
+      170,
+      175
+    ],
+    "type": "two-stage diaphragm",
+    "source": "https://www.lesker.com/newweb/vacuum_pumps/diaphragmpump-pfeiffer-mvp.cfm",
+    "scope": "Table W/D/H, documented MVP015-2 variant; not a claim about every later AC/DC Neo revision. Custom line adaptors excluded. Exterior and internals are functional approximations, not manufacturer CAD."
+  },
+  "nXDS6i": {
+    "envelopeLWH": [
+      432,
+      282,
+      302
+    ],
+    "source": "https://www.idealvac.com/files/manuals/Edwards_nXDS_ScrollPumpManual.pdf",
+    "section": "Table 6, General mechanical data; Figure 8",
+    "brochure": "https://www.edwardsvacuum.com/content/dam/brands/edwards-vacuum/general-vacuum/downloads/dry-scroll-pumps/3601-0088-01-nXDS-brochure.pdf",
+    "scope": "Full visible envelope including chassis, feet, eye, integral nozzles and fan guard. External connected hoses excluded. Hidden geometry is educational, not manufacturer-exact."
+  }
+}

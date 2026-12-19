@@ -1,0 +1,51 @@
+{
+  "name": "quadrex-qms",
+  "version": "1.48.0",
+  "description": "QUADREX-QMS — симулятор химического реактора с квадрупольным масс-спектрометром: расчётное ядро (кинетика РК4, физика КМС в СИ), графики, параметрическая 3D-модель, самодиагностика",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "start": "node tools/serve.mjs --open",
+    "start:py": "python3 -m http.server 8080",
+    "test": "node tests/run-tests.mjs",
+    "verify3d": "node tools/vision/render.mjs",
+    "build": "node tools/build.mjs",
+    "vendor": "node tools/vendor.mjs",
+    "test:engineering": "node tests/engineering-regression.mjs",
+    "test:inlet": "node tests/inlet-regression.mjs",
+    "test:network": "node tests/network-regression.mjs",
+    "test:unified": "node tests/unified-regression.mjs",
+    "test:analytical": "node tests/analytical-regression.mjs",
+    "test:ux": "node tests/ux-regression.mjs",
+    "test:tables": "node tests/table-regression.mjs",
+    "test:passports": "node tests/passport-regression.mjs",
+    "test:final": "node tests/final-regression.mjs",
+    "test:hardware-review": "node tests/design-review-regression.mjs",
+    "test:loading": "node tests/inlet-loading-regression.mjs",
+    "test:stress": "node tests/stress/stress.mjs",
+    "test:stress:extended": "node tests/stress/extended.mjs",
+    "test:stress:browser": "node tests/stress/chart-stress.mjs",
+    "test:inlet-session": "node tests/inlet-session-regression.mjs",
+    "test:inlets-bc": "node tests/inlet-bc-regression.mjs",
+    "test:sample-programs": "node tests/sample-programs.mjs",
+    "test:webgl": "node tools/qa/visual-audit.mjs",
+    "test:browser": "node tests/sample-programs-browser.mjs",
+    "test:all": "node tools/qa/run-all.mjs",
+    "test:ui": "node tools/qa/ui-audit.mjs",
+    "sizing": "node tools/engineering/component-sizing.mjs",
+    "test:geometry": "node tools/qa/current-assembly.mjs",
+    "test:mesh": "node tools/qa/mesh-audit.mjs",
+    "report:assembly": "node tools/qa/assembly-access.mjs",
+    "test:connections": "node tools/qa/internal-connections.mjs",
+    "test:refractory": "node tests/refractory-geometry.mjs",
+    "test:pump-routing": "node tools/qa/pump-routing.mjs",
+    "test:sample-loading": "node tests/inlet-loading-browser.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0"
+  }
+}

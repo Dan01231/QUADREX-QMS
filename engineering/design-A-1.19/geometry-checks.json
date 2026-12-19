@@ -1,0 +1,64 @@
+{
+  "checks": [
+    {
+      "name": "actuator capped",
+      "pass": true
+    },
+    {
+      "name": "mount contains real holes",
+      "pass": true
+    },
+    {
+      "name": "base seated",
+      "pass": true
+    },
+    {
+      "name": "saddle seated",
+      "pass": true
+    },
+    {
+      "name": "jacket avoids body",
+      "pass": true
+    },
+    {
+      "name": "jacket avoids post",
+      "pass": true
+    },
+    {
+      "name": "jacket interrupted at unions",
+      "pass": true
+    },
+    {
+      "name": "needle bore positive",
+      "pass": true
+    },
+    {
+      "name": "needle actual length",
+      "pass": true
+    },
+    {
+      "name": "cup has wall",
+      "pass": true
+    },
+    {
+      "name": "cup has floor",
+      "pass": true
+    },
+    {
+      "name": "handle above head",
+      "pass": true
+    },
+    {
+      "name": "barrel above head",
+      "pass": true
+    },
+    {
+      "name": "different syringe bores",
+      "pass": true
+    },
+    {
+      "name": "fluid joints continuous",
+      "pass": true
+    }
+  ]
+}

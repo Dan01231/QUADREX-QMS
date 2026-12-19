@@ -1,0 +1,1838 @@
+@font-face{font-family:Manrope;font-weight:200 800;src:url(../fonts/manrope-latin.woff2) format('woff2');font-display:swap;unicode-range:U+0000-03FF,U+2000-FFFF}
+@font-face{font-family:Manrope;font-weight:200 800;src:url(../fonts/manrope-cyrillic.woff2) format('woff2');font-display:swap;unicode-range:U+0400-052F,U+2116}
+  :root{
+    color-scheme:dark;
+    --bg-deep:#0b0f14;
+    --bg-panel:#12181f;
+    --bg-panel-raised:#161e27;
+    --border:#232c36;
+    --text-primary:#e7edf3;
+    --text-dim:#7d8b99;
+    --amber:#ffb454;
+    --amber-dim:#8a6a3a;
+    --cyan:#5fd3dc;
+    --red:#ff6b6b;
+    --green:#6fdc8c;
+    --violet:#b48cff;
+    --shadow-soft:rgba(0,0,0,.4);
+    --overlay-bg:rgba(18,24,31,.93);
+    --border-strong:#3b4654;
+    --on-accent:#1a1200;
+    --scrim:rgba(0,0,0,.6);
+    --scene-bg:#0b0f14;
+    --amber-rgb:255,180,84;
+    --red-rgb:255,107,107;
+    --green-rgb:111,220,140;
+    /* Алый апельсин — только для бейджей «BETA». Нигде больше не применяется, поэтому
+       читается как служебная пометка, а не как элемент акцентной палитры. Один и тот же
+       тон в обеих темах: наклейка залитая, контраст ей даёт собственный фон (белый текст
+       на #e5300a — 4.4:1), а не окружение. Парной переменной --beta-rgb нет намеренно:
+       полупрозрачные производные этого цвета не нужны, тень у наклейки нейтральная. */
+    --beta:#e5300a;
+  }
+  html[data-theme="light"]{
+    /* Светлая тема «инженерный фарфор»: холодные серо-голубые поверхности
+       в тон тёмной теме, белые приподнятые карточки, контраст текста — WCAG AA+.
+       Акцент здесь СИНИЙ, а не янтарный: переменные --amber* сохранили имя (на них
+       ссылаются сотни правил и JS через themeColor("--amber")), но несут синий тон.
+       Читать имя как «акцент». #0f62c8 даёт 5.5:1 на --bg-panel и 4.9:1 на --bg-deep,
+       белый текст на нём — 5.8:1, то есть WCAG AA для обычного кегля во всех трёх
+       сочетаниях. Синий чуть темнее и холоднее серии графиков #1c5fb2 — хром интерфейса
+       и данные не сливаются. */
+    color-scheme:light;
+    --bg-deep:#e8ebef;
+    --bg-panel:#f7f9fb;
+    --bg-panel-raised:#ffffff;
+    --border:#d4dae2;
+    --text-primary:#1b232e;
+    --text-dim:#54616d;
+    --amber:#0f62c8;
+    --amber-dim:#7a9ed6;
+    --cyan:#0a7a84;
+    --red:#c03530;
+    --green:#1c7f4b;
+    --violet:#6a4bd2;
+    --shadow-soft:rgba(23,32,44,.10);
+    --overlay-bg:rgba(250,251,253,.93);
+    --border-strong:#a9b4c1;
+    --on-accent:#ffffff;
+    --scrim:rgba(15,23,36,.48);
+    --scene-bg:#e0e5eb;
+    --amber-rgb:15,98,200;
+    --red-rgb:192,53,48;
+    --green-rgb:28,127,75;
+  }
+  *{box-sizing:border-box;}
+  /* text-size-adjust:100% — запрет «улучшайзера» мобильных движков: Safari и Chrome на узком
+     экране самовольно увеличивают шрифт в блоках, которые считают основным текстом, и вся
+     выверенная сетка (кегли 11–13px, ползунки, плашки) разъезжается. Масштаб под узкий экран
+     задаётся здесь медиазапросами, а не браузером. */
+  html,body{margin:0;padding:0;background:var(--bg-deep);color:var(--text-primary);
+    font-family:'Manrope','Segoe UI',sans-serif; height:100%;
+    -webkit-text-size-adjust:100%; text-size-adjust:100%;}
+  html{transition:background .25s ease;}
+  body, .app, .header, .tab-nav, .page, .group, .viz3d-controls, .page-full-inner,
+  .panel, .sidebar, .main, .settings-card, .readout, .eq-box, .ref-list li,
+  .feature-card, .modal-box, select, .theme-switch, .legend-item{
+    transition:background-color .25s ease, color .25s ease, border-color .25s ease, box-shadow .25s ease;
+  }
+  ::selection{background:var(--amber); color:var(--on-accent);}
+  :focus-visible{outline:2px solid var(--amber); outline-offset:2px; border-radius:4px;}
+  ::-webkit-scrollbar{width:10px; height:10px;}
+  ::-webkit-scrollbar-track{background:transparent;}
+  ::-webkit-scrollbar-thumb{background:var(--border-strong); border-radius:8px;
+    border:2px solid transparent; background-clip:padding-box;}
+  ::-webkit-scrollbar-thumb:hover{background:var(--text-dim); background-clip:padding-box;}
+  *{scrollbar-width:thin; scrollbar-color:var(--border-strong) transparent;}
+
+  /* Высота приложения задана дважды НАМЕРЕННО: 100dvh (dynamic viewport height) на мобильных
+     учитывает выезжающую панель адреса, а 100vh — нет, из-за чего футер и кнопка «Запустить»
+     уходили под панель браузера и до них нельзя было дотянуться. Движки без поддержки dvh
+     (старые Safari) просто не понимают вторую строку и остаются на 100vh. */
+  .app{display:grid; grid-template-columns:1fr; grid-template-rows:auto auto 1fr auto;
+    height:100vh; height:100dvh;}
+
+  /* ---- вкладки верхнего уровня ---- */
+  /* Полоса вкладок прокручивается по горизонтали, а не переносится: на экране 360px пять
+     вкладок занимают ~550px и в два-три ряда съели бы 60–90px высоты — там, где эта высота
+     нужна 3D-полотну. flex-shrink:0 у кнопок обязателен: без него flex сжал бы их до
+     нечитаемых огарков вместо прокрутки. Полосу прокрутки прячем — под пятью вкладками
+     системная полоса 10px (см. ::-webkit-scrollbar выше) читалась бы как дефект вёрстки.
+     overscroll-behavior-x:contain — чтобы горизонтальный свайп по вкладкам не вызывал
+     жест «назад» в браузере. */
+  .tab-nav{display:flex; gap:4px; padding:0 24px; background:var(--bg-panel); border-bottom:1px solid var(--border);
+    overflow-x:auto; overflow-y:hidden; scrollbar-width:none; overscroll-behavior-x:contain;
+    -webkit-overflow-scrolling:touch;}
+  .tab-nav::-webkit-scrollbar{height:0; width:0;}
+  .tab-btn{background:none; border:none; color:var(--text-dim); padding:13px 18px; font-family:'Manrope','Segoe UI',sans-serif;
+    font-size:13px; font-weight:500; letter-spacing:.01em; cursor:pointer; position:relative;
+    flex:0 0 auto; white-space:nowrap;
+    border-radius:8px 8px 0 0; transition:color .15s ease, background-color .15s ease;}
+  /* Обводка фокуса — ВНУТРЬ кнопки: полоса вкладок стала контейнером прокрутки, а он режет
+     всё, что выходит за его границы, включая внешнюю обводку (outline-offset:2px). */
+  .tab-btn:focus-visible{outline-offset:-2px;}
+  .tab-btn::after{content:""; position:absolute; left:16px; right:16px; bottom:0; height:2px;
+    border-radius:2px 2px 0 0; background:transparent; transition:background-color .18s ease, left .18s ease, right .18s ease;}
+  .tab-btn:hover{color:var(--text-primary); background:rgba(var(--amber-rgb),.06);}
+  .tab-btn.active{color:var(--amber); font-weight:600;}
+  .tab-btn.active::after{background:var(--amber); left:10px; right:10px;}
+  /* Растворяющийся правый край полосы вкладок. По умолчанию выключен: на мониторе все пять
+     вкладок влезают, прокрутки нет, и намёк не нужен. Включается в разделе АДАПТИВ (≤900px). */
+  .tab-fade{display:none;}
+  .page{display:none; overflow:hidden; min-height:0;}
+  /* Колонка сайдбара: clamp вместо жёстких 360px. Верхняя граница 360px достигается при
+     ширине окна от 1286px (28vw = 360px), то есть на любом обычном мониторе раскладка ровно
+     такая, какой была; на 1100px колонка ужимается до 308px, на 940px — до нижней границы
+     264px, а ниже 900px раскладка вообще становится одноколоночной (см. АДАПТИВ в конце файла).
+     minmax(0,1fr) у второй колонки — не косметика: у трека 1fr минимальный размер по умолчанию
+     равен min-content, и широкое содержимое (SVG схемы с min-width, длинная строка лога)
+     раздувало бы трек, а вместе с ним и страницу — появлялась горизонтальная прокрутка всего
+     приложения. Нулевой минимум разрешает треку быть уже содержимого, а прокрутку берёт на
+     себя сам блок (#flowDiagram, .eq-box). */
+  .page.active{display:grid; grid-template-columns:clamp(264px, 28vw, 360px) minmax(0, 1fr);}
+  /* 3D-страница: строки grid вытягиваются на всю доступную высоту ячейки,
+     min-height:0 разрешает flex/grid-детям сжиматься ниже контентной высоты */
+  #page-3d.active{grid-template-rows:1fr; min-height:0; overflow:hidden;}
+  .page.page-full.active{display:block; overflow-y:auto;}
+  .page-full-inner{max-width:880px; margin:0 auto;
+    padding:clamp(18px,2.6vw,32px) clamp(14px,3.2vw,40px) clamp(40px,6vw,60px);}
+  .page-full-inner h2{font-size:22px; margin:0 0 16px; border-bottom: 1px solid var(--border); padding-bottom: 8px;}
+  .page-full-inner h3{font-size:15px; color:var(--amber); margin:28px 0 10px; letter-spacing:.02em;}
+  .page-full-inner h4{font-size:14px; color:var(--text-primary); margin:20px 0 8px;}
+  .page-full-inner p{color:var(--text-dim); line-height:1.7; font-size:14px; margin:0 0 14px;}
+  .page-full-inner ul{color:var(--text-dim); line-height:1.8; font-size:14px; padding-left:20px;}
+  .page-full-inner li{margin-bottom:6px;}
+  .page-full-inner .lead{color:var(--text-primary); font-size:15px;}
+  .eq-box{background:var(--bg-panel-raised); border:1px solid var(--border); border-radius:8px;
+    padding:14px 18px; font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--text-primary);
+    margin:10px 0 16px; overflow-x:auto; white-space:pre;}
+  .ref-list{list-style:none; padding:0; margin:0;}
+  .ref-list li{background:var(--bg-panel-raised); border:1px solid var(--border); border-radius:8px;
+    padding:12px 16px; margin-bottom:8px; font-size:13px; color:var(--text-dim);}
+  .ref-list b{color:var(--text-primary); display:block; margin-bottom:2px; font-size:13.5px;}
+  .badge{display:inline-block; background:var(--bg-panel-raised); border:1px solid var(--border);
+    color:var(--amber); font-size:10.5px; font-family:'JetBrains Mono',monospace; padding:3px 8px;
+    border-radius:5px; margin-right:6px; margin-bottom:6px;}
+  .caveat{background:rgba(var(--red-rgb),.08); border:1px solid rgba(var(--red-rgb),.3); border-radius:8px;
+    padding:12px 16px; font-size:13px; color:var(--text-dim); margin:14px 0;}
+  .caveat b{color:var(--red);}
+  /* auto-fit вместо жёстких двух колонок: min(240px,100%) — единственная запись, которая не
+     ломается на экране уже 240px (minmax(240px,…) там вылезал бы за край страницы). */
+  .feature-grid{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(240px,100%), 1fr));
+    gap:14px; margin:16px 0;}
+  .feature-card{background:var(--bg-panel-raised); border:1px solid var(--border); border-radius:10px; padding:16px;}
+  .feature-card h4{margin:0 0 6px; font-size:13.5px; color:var(--text-primary);}
+  .feature-card p{margin:0; font-size:12.5px; color:var(--text-dim); line-height:1.6;}
+
+  /* ---- 3D-страница ---- */
+  .viz3d-sidebar{background:var(--bg-panel); border-right:1px solid var(--border); overflow-y:auto;
+    padding:clamp(14px,1.5vw,20px); display:flex; flex-direction:column; gap:22px; min-height:0;}
+  .viz3d-main{display:flex; flex-direction:column; min-height:0; overflow:hidden; position:relative;}
+  .viz3d-canvas-wrap{flex:1; position:relative; min-height:0; overflow:hidden;}
+  /* интерактивная подсказка по узлам 3D-модели (режим обучения): фиксированные
+     размеры — кнопки сжатия текста здесь УБРАНЫ (масштаб нужен окну подсказки
+     по управлению камерой — .hint-pill ниже, оно висит постоянно). */
+  .viz3d-tooltip{position:absolute; z-index:30; pointer-events:none; max-width:min(232px, calc(100% - 32px));
+    background:var(--overlay-bg); border:1px solid var(--border); border-radius:10px;
+    padding:8px 11px; box-shadow:0 10px 28px rgba(0,0,0,0.30); backdrop-filter:blur(6px);
+    font-size:13.5px;}
+  /* Подпись чертёжного размера (режим обучения): маленькая плашка на выносной линии
+     с фактическим размером узла в мм. Стиль — как размерные числа на чертеже:
+     моноширинный шрифт, тонкая рамка, без теней, чтобы читалось и на тёмном, и на светлом. */
+  .viz3d-dim-label{position:absolute; z-index:31; pointer-events:none;
+    font-family:'JetBrains Mono','Consolas',monospace; font-size:11px; font-weight:600;
+    color:var(--amber); background:var(--overlay-bg); border:1px solid var(--border);
+    border-radius:4px; padding:1px 5px; white-space:nowrap;
+    box-shadow:0 2px 8px rgba(0,0,0,0.25);}
+  /* Заголовок подсказки — акцентным цветом темы. Раньше стояло var(--accent, #4da3ff): переменной
+     --accent в проекте нет (акцент живёт в --amber), поэтому всегда срабатывал запасной синий —
+     в тёмной теме он выбивался из янтарной палитры, а в светлой не совпадал с её синим. */
+  .viz3d-tooltip .t{font-size:12.5px; font-weight:600; color:var(--amber); margin-bottom:4px;
+    font-family:'Manrope','Segoe UI', sans-serif; letter-spacing:0.02em;}
+  .viz3d-tooltip .d{font-size:11.5px; line-height:1.5; color:var(--text-primary);}
+  /* 1.41: подписи объектов в режиме обучения — плашка с названием узла на выноске от якоря */
+  .viz3d-labels{position:absolute; inset:0; pointer-events:none; z-index:24; overflow:hidden;}
+  .viz3d-label-lines{position:absolute; inset:0; width:100%; height:100%; overflow:visible;}
+  .viz3d-label-lines line, .viz3d-label-lines polyline{stroke:var(--amber); stroke-width:1; opacity:.72; fill:none;}
+  .viz3d-label-lines circle{fill:var(--amber); opacity:.9;}
+  /* 1.42: деталь закрыта другими — пунктирная выноска и приглушённая подпись */
+  .viz3d-label-lines .occ{stroke-dasharray:3 3; opacity:.55;}
+  .viz3d-label-lines circle.occ{fill:none; stroke:var(--amber); stroke-width:1; opacity:.7;}
+  .viz3d-label.occluded{border-left-style:dashed; color:var(--text-dim); font-weight:500;}
+  .viz3d-labels.dense .viz3d-label{font-size:10px; padding:1px 6px; line-height:1.25;}
+  .viz3d-label{position:absolute; left:0; top:0; font-family:'Manrope','Segoe UI',sans-serif; font-size:11px; font-weight:600;
+    line-height:1.3; color:var(--text-primary); background:color-mix(in srgb, var(--overlay-bg) 90%, transparent);
+    border:1px solid var(--border); border-left:2px solid var(--amber); border-radius:5px; padding:2px 7px;
+    white-space:nowrap; max-width:220px; overflow:hidden; text-overflow:ellipsis; box-shadow:0 2px 10px rgba(0,0,0,.22);}
+ .viz3d-readout{position:absolute; top:16px; right:16px; background:rgba(var(--amber-rgb,18,24,31),.0); 
+  background:color-mix(in srgb, var(--overlay-bg) 70%, transparent);
+  border:1px solid var(--border); backdrop-filter:blur(6px);
+  border-radius:8px; padding:12px 16px; font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--text-dim);
+  min-width:190px; pointer-events:none;
+  /* ДЕЛЁЖ ВЕРХНЕЙ ПОЛОСЫ ПОЛОТНА (фаза 21). Показания и панель инструментов — два
+     абсолютных блока на одной высоте, поэтому ширину надо делить, а не угадывать.
+     Ширина показаний растёт по тексту: строка «Траектория: НЕУСТОЙЧИВАЯ — врезается
+     в стержень» это 12 знаков кеглем 12px и 35 знаков кеглем 13px моноширинным
+     (0,6 em на знак) — около 360px текста, то есть блок хочет ~394px и на полотне
+     800px он уже налезал на панель инструментов (её прежний предел 100% − 140px
+     считался под короткое «устойчива»).
+     Отсюда деление ровно пополам: поле 16px + половина зазора 10px = 21px, значит
+     каждому блоку 50% − 21px, и сумма 2·(50% − 21) + 16 + 10 + 16 = 100% сходится
+     тождественно — при ЛЮБОЙ ширине полотна блоки не пересекаются, а лишний текст
+     переносится на новую строку. Проверка на неизменность настольного вида: на
+     полотне 1000px предел 479px, а блоки хотят 394 и ~387px — правило не срабатывает. */
+  max-width:calc(50% - 21px);}
+  .viz3d-readout b{color:var(--text-primary);}
+  .viz3d-status{font-weight:700; font-size:13px;}
+  .viz3d-status.stable{color:var(--green);}
+  .viz3d-status.unstable{color:var(--red);}
+  /* Режим прибора — не «хорошо/плохо», а третье состояние: при большой энергии ввода ион уходит
+     из поля раньше 3,5 периодов ВЧ, и фильтр вырождается в ионопровод. Красный тут читался бы как
+     авария, зелёный — как норма, поэтому цвет акцентный (--amber: янтарь в тёмной теме, синий в
+     светлой — переменная сохранила имя, но читается как «акцент», см. шапку файла). */
+  .viz3d-status.guide{color:var(--amber);}
+  /* max-width + перенос: в панели шесть кнопок, и на узком окне последняя иначе заезжала бы
+     под показания a/q в правом верхнем углу (.viz3d-readout). Запас 140px — их ширина с полем.
+     row-gap больше column-gap: бейдж BETA выступает над кнопкой на 6px, и при переносе строки
+     ему нужен зазор, иначе наклейка наложилась бы на кнопку предыдущего ряда. */
+  .viz3d-toolbar{position:absolute; top:16px; left:16px; display:flex; flex-wrap:wrap;
+    column-gap:6px; row-gap:12px; z-index:5; max-width:calc(50% - 21px);}
+  .viz3d-toolbar button{background:var(--overlay-bg); border:1px solid var(--border); color:var(--text-dim);
+    border-radius:6px; padding:6px 10px; font-size:11px; font-family:'Manrope','Segoe UI',sans-serif; cursor:pointer;
+    transition:all .12s ease;}
+  .viz3d-toolbar button:hover{color:var(--amber); border-color:var(--amber);}
+  .viz3d-toolbar button.active{color:var(--amber); border-color:var(--amber); background:rgba(var(--amber-rgb),.1);}
+  #viz3dCanvas{position:relative;z-index:0}
+  /* touch-action:none у канваса — обязателен для сенсора: без него движок сначала ждёт, не
+     жест ли это прокрутки, и первые ~100 мс перетаскивания пропадают, а двойное касание
+     масштабирует всю страницу вместо модели. Обработчики (touchstart passive) отменить это
+     сами не могут — решает CSS. display:block снимает базовую линию inline-элемента, из-за
+     которой под канвасом появлялась щель в несколько пикселей.
+     Плата за это на телефоне: полотно не листает страницу — все жесты на нём заняты моделью
+     (палец — поворот, два — сдвиг и щипок). Поэтому в одноколоночной раскладке полотну отдано
+     не больше min(62vh, 520px) (см. АДАПТИВ, ≤900px): под ним всегда остаётся видимая полоса
+     сайдбара, с которой страница листается пальцем. */
+  #viz3dCanvas canvas{position:relative; z-index:1; display:block; touch-action:none;}
+  .viz3d-bgpick{position:relative;}
+  .viz3d-bgpick > button .chev{font-size:9px; margin-left:5px; transition:transform .15s ease; display:inline-block;}
+  .viz3d-bgpick.open > button .chev{transform:rotate(180deg);}
+  .viz3d-bgmenu{position:absolute; top:calc(100% + 6px); left:0; z-index:12; display:none;
+    flex-direction:column; gap:3px; min-width:158px; padding:6px;
+    background:var(--overlay-bg); border:1px solid var(--border); border-radius:8px;
+    box-shadow:0 10px 28px rgba(0,0,0,0.30); backdrop-filter:blur(6px);}
+  .viz3d-bgpick.open .viz3d-bgmenu{display:flex;}
+  .viz3d-bgmenu button{width:100%; display:flex; align-items:center; gap:7px; text-align:left;
+    background:transparent; border:1px solid transparent; color:var(--text-dim); border-radius:6px;
+    padding:6px 8px; font-size:11px; font-family:'Manrope','Segoe UI',sans-serif; cursor:pointer;
+    transition:all .12s ease;}
+  .viz3d-bgmenu button:hover{color:var(--amber); border-color:var(--amber); background:rgba(var(--amber-rgb),.08);}
+  .viz3d-bgmenu button.sel{color:var(--amber); background:rgba(var(--amber-rgb),.12);}
+  .viz3d-bgmenu .tick{flex-shrink:0; width:10px; font-size:10px; opacity:0;}
+  .viz3d-bgmenu button.sel .tick{opacity:1;}
+  /* ---- меню «Печь» (температурная программа): те же кнопки, но двухстрочные —
+     название класса вещества + строка параметров (T_исп / предел). fx-note —
+     мелкая приглушённая подпись под названием, как подписи в меню «Фон».
+     Активный профиль подсвечивается классом .active (тот же акцент, что .sel). */
+  .viz3d-bgmenu button.active{color:var(--amber); background:rgba(var(--amber-rgb),.12); border-color:rgba(var(--amber-rgb),.35);}
+  .viz3d-bgmenu button b{display:block; font-weight:600; font-size:11px; line-height:1.25;}
+  .viz3d-bgmenu button .fx-note{display:block; font-weight:400; font-size:9.5px; line-height:1.3;
+    color:var(--text-dim); opacity:.85; margin-top:1px;}
+  .viz3d-bgmenu button .fx-note sub{font-size:7.5px;}
+  /* ---- меню «Печь» (ОФОРМЛЕНИЕ: аккуратные «карточки» вместо сломанной строки) ----
+     Пункт = [имя(+приписка)] …… [исп N °C / предел M °C]:
+       · fx-name — левая колонка: название крупнее (11.5px, полужирное),
+         приписка «(полимеры)» — строкой ниже, мельче и приглушённей;
+       · fx-vals — правая колонка: два значения столбиком, прижаты вправо,
+         числа светлые и крупнее подписей, подписи (исп/предел) — мелкие
+         приглушённые, °C уменьшен и приподнят (как верхний индекс);
+       · .tick слева (как в меню «Фон») показывает выбранный профиль;
+       · активный пункт подсвечен: имя янтарным, значения — светлее. */
+  .viz3d-bgmenu button[data-fx]{justify-content:space-between; align-items:center; gap:10px;
+    padding:7px 9px 7px 6px;}
+  .viz3d-bgmenu button .fx-name{display:block; flex:1 1 auto; min-width:0; text-align:left;}
+  .viz3d-bgmenu button .fx-name b, .viz3d-bgmenu button[data-fx] .fx-name{font-weight:600; font-size:11.5px; line-height:1.3;}
+  .viz3d-bgmenu button .fx-kind{display:block; font-weight:400; font-size:9px; line-height:1.25;
+    color:var(--text-dim); opacity:.75; margin-top:1px;}
+  .viz3d-bgmenu button .fx-vals{display:flex; flex-direction:column; align-items:flex-end;
+    gap:1px; flex:0 0 auto; font-variant-numeric:tabular-nums;}
+  .viz3d-bgmenu button .fx-v{display:flex; align-items:baseline; gap:4px; line-height:1.25;}
+  .viz3d-bgmenu button .fx-v em{font-style:normal; font-size:8.5px; color:var(--text-dim); opacity:.85;}
+  .viz3d-bgmenu button .fx-v i{font-style:normal; font-size:8px; color:var(--text-dim); opacity:.7;}
+  .viz3d-bgmenu button[data-fx].active .fx-v{color:var(--text-primary);}
+  #furnacePickMenu{min-width:196px;}
+  /* ---- бейдж BETA у кнопки «Фон» ----
+     Наклейка намеренно вылезает за габарит кнопки (top/right отрицательные), поэтому кнопке
+     нужен position:relative, а overflow у неё и у .viz3d-toolbar остаётся видимым. Кольцо
+     цветом подложки (--overlay-bg, непрозрачность 93%) в box-shadow отделяет наклейку от
+     рамки кнопки — эффект «приклеено сверху», а не «вписано в бордюр». Цвет --beta (алый
+     апельсин) в интерфейсе не используется больше нигде: --red и --amber от него отличимы.
+     pointer-events:none — чтобы наклейка не перехватывала клик по кнопке.
+
+     Три приёма, из которых складывается аккуратность плашки на кегле 7px:
+     1) letter-spacing добавляет пробел ПОСЛЕ последней буквы, поэтому правое поле выглядит
+        шире левого. Компенсируется буквально: padding-right = 4px − 0.08em (em считается от
+        собственного font-size, то есть от 7px → вычитается ~0,56px). Без этого плашка
+        кажется съехавшей влево, хотя padding задан симметрично.
+     2) при line-height:1 строчный бокс выше прописных букв на величину подстрочного просвета,
+        и капитель садится выше геометрического центра. Отсюда нечётное вертикальное поле
+        3px сверху / 2px снизу — оптическая, а не арифметическая центровка.
+     3) радиус одинаковый по всем углам (3px) и вместо цветного свечения — плотная нейтральная
+        тень 1px: на площадке 27×12px размытое цветное гало превращалось в грязь и размывало
+        границу наклейки, ради которой и заведено кольцо подложки. */
+  .viz3d-bgpick > button{position:relative;}
+  /* Нижняя полоса полотна делится так же, как верхняя: легенда слева, подсказка справа,
+     каждой не больше половины за вычетом поля и половины зазора. Прежние
+     min(280px, 100% − 32px) и min(260px, 100% − 32px) при полотне 589px (окно 901px
+     с сайдбаром 264px) давали 280 + 260 + 32 = 572px — впритык, а на 500px уже налезали. */
+  .part-legend{position:absolute; bottom:16px; left:16px; z-index:6;
+    max-width:min(280px, calc(50% - 21px));}
+  .part-legend .legend-toggle{background:var(--overlay-bg); border:1px solid var(--border); color:var(--text-dim);
+    border-radius:8px; padding:7px 12px; font-size:11px; font-family:'Manrope','Segoe UI',sans-serif; cursor:pointer;
+    display:flex; align-items:center; gap:6px; transition:all .12s ease;}
+  .part-legend .legend-toggle:hover{color:var(--amber); border-color:var(--amber);}
+  .part-legend .legend-toggle .chev{transition:transform .15s ease; font-size:9px;}
+  .part-legend.open .legend-toggle .chev{transform:rotate(180deg);}
+  .part-legend .legend-body{background:var(--overlay-bg); border:1px solid var(--border);
+    border-radius:8px; padding:10px 14px; display:flex; flex-direction:column; gap:6px;
+    font-size:11px; font-family:'JetBrains Mono',monospace; color:var(--text-dim);
+    margin-bottom:8px; max-height:0; overflow:hidden; opacity:0; padding-top:0; padding-bottom:0;
+    transition:max-height .18s ease, opacity .15s ease, padding .18s ease;}
+  .part-legend.open .legend-body{max-height:38vh; overflow-y:auto; opacity:1; padding:10px 14px;}
+  .part-legend .item{display:flex; align-items:center; gap:8px;}
+  .part-legend .sw{width:10px; height:10px; border-radius:2px; flex-shrink:0;}
+  /* ---- ОКНО ПОДСКАЗКИ ПО УПРАВЛЕНИЮ КАМЕРОЙ (.hint-pill, правый нижний угол) ----
+     ПЕРЕОФОРМЛЕНО по замечанию: было статичной простынёй текста, стало
+     сворачиваемой панелью с МЫШИНЫМ масштабом:
+       · Шапка-кнопка «Управление ▾» сворачивает/разворачивает текст
+         (состояние — класс .open, шеврон крутится, как в part-legend);
+       · Масштаб текста (0.6…1.6) меняется ПЕРЕТАСКИВАНИЕМ УГОЛКА в правом
+         нижнем углу блока текста (как ресайз окна сайта): тянешь вниз-вправо —
+         текст крупнее, вверх-влево — мельче. Значение сохраняется в
+         localStorage (qx_hintScale) и применяется через CSS-переменную
+         --hint-scale: шрифт/межстрочка/max-width пересчитываются от неё;
+       · Свернутое окно остаётся одной маленькой кнопкой — не мешает сцене. */
+  .hint-pill{position:absolute; bottom:16px; right:16px; z-index:6;
+    display:flex; flex-direction:column; align-items:flex-end; gap:6px;
+    font-size:calc(11px * var(--hint-scale, 1)); color:var(--text-dim);}
+  .hint-pill:not(.open){pointer-events:none}
+  .hint-pill .hint-head{pointer-events:auto;display:flex; align-items:center; gap:6px;}
+  .hint-pill .hint-toggle{background:var(--overlay-bg); border:1px solid var(--border); color:var(--text-dim);
+    border-radius:8px; padding:7px 12px; font-size:calc(11px * var(--hint-scale, 1));
+    font-family:'Manrope','Segoe UI',sans-serif; cursor:pointer; display:flex; align-items:center; gap:6px;
+    transition:all .15s ease; backdrop-filter:blur(6px);}
+  .hint-pill .hint-toggle:hover{color:var(--amber); border-color:var(--amber);}
+  .hint-pill .hint-toggle .chev{transition:transform .15s ease; font-size:9px;}
+  .hint-pill.open .hint-toggle .chev{transform:rotate(180deg);}
+  .hint-pill .hint-body{position:relative; background:var(--overlay-bg); border:1px solid var(--border);
+    border-radius:8px; padding:9px 12px; color:var(--text-dim); line-height:1.55;
+    max-width:min(300px, calc(50% - 21px));
+    max-height:0; overflow:hidden; opacity:0; padding-top:0; padding-bottom:0;
+    transition:max-height .18s ease, opacity .15s ease, padding .18s ease;}
+  .hint-pill.open .hint-body{max-height:40vh; overflow-y:auto; opacity:1; padding:9px 12px;}
+  .hint-pill .hint-body b{color:var(--text-primary); font-weight:600;}
+  /* МАСШТАБ ЗА ЛЮБОЙ УГОЛ (ИСПРАВЛЕНО по замечанию): иконка-уголок убрана;
+     у РАЗВЁРНУТОГО блока текста все 4 угла — невидимые зоны захвата 16×16.
+     Курсор соответствует направлению тяги: правый-нижний/левый-верхний —
+     nwse-resize, правый-верхний/левый-нижний — nesw-resize. Зоны видны только
+     у .open-блока; ширина/высота с width:calc(...) держат оба угла каждой
+     стороны без перекрытия середины. */
+  .hint-pill .hint-body{position:relative;}
+  .hint-pill .hint-corner{display:none; position:absolute; width:16px; height:16px; touch-action:none;}
+  .hint-pill.open .hint-body .hint-corner{display:block;}
+  .hint-pill .hint-corner[data-corner="nw"]{left:0; top:0; cursor:nwse-resize;}
+  .hint-pill .hint-corner[data-corner="ne"]{right:0; top:0; cursor:nesw-resize;}
+  .hint-pill .hint-corner[data-corner="sw"]{left:0; bottom:0; cursor:nesw-resize;}
+  .hint-pill .hint-corner[data-corner="se"]{right:0; bottom:0; cursor:nwse-resize;}
+  .subgroup-title{font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--text-dim); margin:2px 0 -2px;}
+  .color-field{display:flex; align-items:center; justify-content:space-between; font-size:12px; color:var(--text-dim); gap:8px;}
+  input[type=color]{width:38px; height:26px; border:1px solid var(--border); border-radius:6px;
+    background:var(--bg-panel-raised); padding:2px; cursor:pointer;}
+
+  .header{display:flex; align-items:center; justify-content:space-between; position:relative;
+    padding:16px 24px; border-bottom:1px solid var(--border); background:var(--bg-panel);}
+  .header::after{content:""; position:absolute; left:0; right:55%; bottom:-1px; height:1px;
+    background:linear-gradient(90deg, var(--amber), transparent); opacity:.45; pointer-events:none;}
+  /* min-width:0 у самой полосы и у блока с названием — иначе flex не даёт элементу сжаться
+     ниже min-content (по умолчанию min-width:auto), и на узком экране заголовок в 34 знака
+     выдавливал бы индикатор состояния за правый край шапки. С нулевым минимумом заголовок
+     переносится по словам, а состояние остаётся на месте: flex-shrink:0 у .status закрепляет
+     за ним его 76px (точка 8 + зазор 10 + «ожидание» кеглем 12px моно ≈ 58px). */
+  .brand{display:flex; align-items:center; gap:14px; min-width:0;}
+  .brand > div{min-width:0;}
+  .quad-icon{width:34px; height:34px; position:relative; flex-shrink:0;}
+  .rod{position:absolute; width:6px; height:34px; border-radius:3px; background:var(--amber);
+    box-shadow:0 0 8px rgba(var(--amber-rgb),.5);}
+  .rod:nth-child(1){left:0; top:0; animation:pulse 1.6s ease-in-out infinite;}
+  .rod:nth-child(2){right:0; top:0; animation:pulse 1.6s ease-in-out infinite .4s;}
+  .rod:nth-child(3){left:14px; top:0; transform:rotate(90deg); transform-origin:center;
+    animation:pulse 1.6s ease-in-out infinite .8s;}
+  .rod:nth-child(4){left:14px; top:0; transform:rotate(90deg); transform-origin:center;
+    animation:pulse 1.6s ease-in-out infinite 1.2s;}
+  @keyframes pulse{0%,100%{opacity:.35;} 50%{opacity:1;}}
+  .brand h1{font-size:16px; font-weight:600; margin:0; letter-spacing:.02em;}
+  .brand .sub{font-size:11px; color:var(--text-dim); font-family:'JetBrains Mono',monospace;
+    letter-spacing:.06em; text-transform:uppercase; margin-top:2px;}
+  .status{display:flex; align-items:center; gap:10px; flex-shrink:0; font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--text-dim);}
+  .status .dot{width:8px; height:8px; border-radius:50%; background:var(--text-dim);}
+  .status.running .dot{background:var(--amber); box-shadow:0 0 6px var(--amber); animation:dotPulse .8s ease-in-out infinite;}
+  .status.done .dot{background:var(--green); box-shadow:0 0 6px var(--green);}
+  /* «Параметры изменены»: расчёт на экране больше не отвечает настройкам сайдбара — нужен
+     повторный прогон. Кружок пустой (только обводка), чтобы состояние не путалось ни с
+     «расчёт...» (залитый пульсирующий), ни с «готово» (залитый зелёный). */
+  .status.stale{color:var(--amber);}
+  .status.stale .dot{background:transparent; border:2px solid var(--amber); box-sizing:border-box;}
+  @keyframes dotPulse{0%,100%{opacity:1;} 50%{opacity:.35;}}
+
+  .sidebar{background:var(--bg-panel); border-right:1px solid var(--border); overflow-y:auto;
+    padding:clamp(14px,1.5vw,20px); display:flex; flex-direction:column; gap:22px;}
+  .group{display:flex; flex-direction:column; gap:12px;}
+  .group-title{font-size:11px; text-transform:uppercase; letter-spacing:.09em; color:var(--amber);
+    font-weight:600; border-bottom:1px solid var(--border); padding-bottom:6px;}
+  /* overflow-wrap:anywhere — обязателен: колонка сайдбара узкая (clamp(264px…360px), см.
+     .page.active), поэтому одно длинное «слово» без пробелов (формула, ссылка, случайный набор
+     букв в описании своей системы) не растягивает панель, а вылезает за её границу поверх
+     соседних блоков. Правило break-word оставлено первым как запас для старых движков. */
+  .group-desc{font-size:11.5px; color:var(--text-dim); line-height:1.5; margin-top:-4px;
+    overflow-wrap:break-word; overflow-wrap:anywhere;}
+  /* Описание системы схлопнуто до пяти строк: у пользовательских систем оно бывает до 2000
+     символов и иначе выдавливало бы ползунки реагентов за пределы экрана. Предел задан в em,
+     поэтому переживает и режим крупного шрифта (html[data-a11y]). Маска гасит последнюю строку
+     — видно, что текст продолжается, без «трёх точек», которые пришлось бы считать вручную. */
+  #reactionDesc.clamped{max-height:7.5em; overflow:hidden;
+    -webkit-mask-image:linear-gradient(#000 6em, transparent 7.5em);
+    mask-image:linear-gradient(#000 6em, transparent 7.5em);}
+  .desc-more{align-self:flex-start; margin-top:-8px; padding:0; background:none; border:none;
+    border-bottom:1px dashed var(--amber-dim); color:var(--amber); cursor:pointer;
+    font-family:'Manrope','Segoe UI',sans-serif; font-size:11.5px;}
+  .desc-more:hover{color:var(--text-primary); border-bottom-color:var(--text-primary);}
+  .field label{display:flex; justify-content:space-between; font-size:12.5px; color:var(--text-dim); margin-bottom:6px;}
+  .field label .val{font-family:'JetBrains Mono',monospace; color:var(--text-primary); font-weight:600;}
+  .field label .val-input {
+    font-family:'JetBrains Mono',monospace; color:var(--amber); font-weight:600;
+    background: var(--bg-panel-raised); border: 1px solid var(--border);
+    border-radius: 4px; padding: 2px 6px; width: 70px; text-align: right;
+    font-size: 12.5px; transition: border-color .15s ease;
+  }
+  .field label .val-input:focus { outline: none; border-color: var(--amber); }
+  /* Скрываем стрелочки (spinners) для красоты */
+  .val-input::-webkit-outer-spin-button, .val-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .val-input[type=number] { -moz-appearance: textfield; }
+  input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:18px;
+    background:transparent; cursor:pointer; margin:0;}
+  input[type=range]::-webkit-slider-runnable-track{height:4px; border-radius:999px; background:var(--border);}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:14px; height:14px; border-radius:50%;
+    background:var(--amber); margin-top:-5px; box-shadow:0 0 0 3px rgba(var(--amber-rgb),.22);
+    transition:box-shadow .15s ease, transform .15s ease;}
+  input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 5px rgba(var(--amber-rgb),.28); transform:scale(1.07);}
+  input[type=range]:active::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(var(--amber-rgb),.34);}
+  input[type=range]::-moz-range-track{height:4px; border-radius:999px; background:var(--border);}
+  input[type=range]::-moz-range-thumb{width:14px; height:14px; border:none; border-radius:50%;
+    background:var(--amber); box-shadow:0 0 0 3px rgba(var(--amber-rgb),.22);}
+  select{width:100%; background:var(--bg-panel-raised); color:var(--text-primary); border:1px solid var(--border);
+    border-radius:7px; padding:8px 34px 8px 10px; font-family:'Manrope','Segoe UI',sans-serif; font-size:13px;
+    appearance:none; -webkit-appearance:none; -moz-appearance:none; cursor:pointer;}
+  select:hover{border-color:var(--border-strong);}
+  select:focus{outline:none; border-color:var(--amber); box-shadow:0 0 0 3px rgba(var(--amber-rgb),.15);}
+  
+  /* ИСПРАВЛЕНИЕ: UI-логика кастомных селектов переведена с focus-within на JS-классы */
+  .select-wrap{position:relative;}
+  .select-wrap::after{
+    content:""; position:absolute; right:14px; top:50%; width:7px; height:7px;
+    border-right:1.5px solid var(--text-dim); border-bottom:1.5px solid var(--text-dim);
+    transform:translateY(-65%) rotate(45deg); transition:transform .18s ease, border-color .18s ease;
+    pointer-events:none;}
+  .select-wrap.is-open::after{
+    transform:translateY(-35%) rotate(-135deg); border-color:var(--amber);}
+  
+  .toggle-row{display:flex; align-items:center; gap:10px; font-size:12.5px; color:var(--text-dim);}
+  .toggle-row input{accent-color:var(--amber); width:16px; height:16px;}
+  
+  .run-btn{margin-top:4px; background:linear-gradient(180deg, rgba(255,255,255,.16), rgba(0,0,0,.06)), var(--amber);
+    color:var(--on-accent); border:none; border-radius:9px;
+    padding:12px 8px; font-family:'Manrope','Segoe UI',sans-serif; font-weight:700; font-size:13.5px; cursor:pointer;
+    letter-spacing:.01em; box-shadow:0 1px 2px var(--shadow-soft);
+    transition:transform .1s ease, box-shadow .15s ease, filter .15s ease; flex-shrink:0; white-space:nowrap;}
+  .run-btn:hover{box-shadow:0 4px 18px rgba(var(--amber-rgb),.35); transform:translateY(-1px); filter:brightness(1.05);}
+  .run-btn:active{transform:translateY(0);}
+  
+  .export-btn {
+    background: transparent; border: 1px solid var(--amber); color: var(--amber); border-radius: 6px;
+    padding: 4px 10px; font-family: 'Manrope','Segoe UI', sans-serif; font-size: 11px; cursor: pointer;
+    transition: all .2s ease;
+  }
+  .export-btn:hover { background: rgba(var(--amber-rgb),.12); }
+
+  #runBtn{position:relative; overflow:hidden;}
+  #runBtn::before{
+    content:""; position:absolute; top:0; left:-60%; width:40%; height:100%;
+    background:linear-gradient(120deg, transparent, rgba(255,255,255,.55), transparent);
+    transform:skewX(-20deg);
+    animation:runShimmer 2.8s ease-in-out infinite;
+  }
+  @keyframes runShimmer{
+    0%{left:-60%;} 55%{left:130%;} 100%{left:130%;}
+  }
+  #runBtn.launching{animation:runLaunch .55s ease;}
+  @keyframes runLaunch{
+    0%{box-shadow:0 0 0 0 rgba(var(--amber-rgb),.65); transform:scale(1);}
+    35%{transform:scale(.97);}
+    100%{box-shadow:0 0 0 22px rgba(var(--amber-rgb),0); transform:scale(1);}
+  }
+  .advanced summary{cursor:pointer; font-size:11.5px; color:var(--text-dim); text-transform:uppercase;
+    letter-spacing:.07em; padding:4px 26px 4px 0; list-style:none; position:relative;
+    display:flex; align-items:center; justify-content:space-between;}
+  .advanced summary::-webkit-details-marker{display:none;}
+  .advanced summary::after{
+    content:""; position:absolute; right:4px; top:50%; width:7px; height:7px;
+    border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor;
+    transform:translateY(-65%) rotate(45deg); transition:transform .2s ease;}
+  .advanced[open] summary::after{transform:translateY(-35%) rotate(-135deg);}
+  .advanced[open] summary{color:var(--amber);}
+
+  .main{padding:clamp(12px,2vw,20px) clamp(12px,2.4vw,24px); overflow-y:auto; display:flex; flex-direction:column; gap:18px;}
+  .panel{background:var(--bg-panel); border:1px solid var(--border); border-radius:12px; padding:16px 18px;
+    box-shadow:0 1px 2px var(--shadow-soft);}
+  html[data-theme="light"] .panel{background:var(--bg-panel-raised);
+    box-shadow:0 1px 2px var(--shadow-soft), 0 4px 16px rgba(23,32,44,.05);}
+  .panel-head{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px;}
+  .panel-head h2{font-size:13px; margin:0; text-transform:uppercase; letter-spacing:.06em; color:var(--text-dim); font-weight:600;}
+  .panel-head .hint{font-size:12px; font-family:'JetBrains Mono',monospace; color:var(--text-dim);}
+  /* Высота графика плавающая: 28vh, но не выше 260px (кегли подписей и отбивки осей
+     рассчитаны на эту высоту) и не ниже 190px — ниже подписи оси X садятся на данные.
+     На мониторе 1080p упор 260px срабатывает при любом окне выше 929px (28vh = 260px
+     ровно при 929px, а в развёрнутом окне это 266…302px), то есть настольная раскладка
+     осталась прежней; в ландшафтном режиме телефона (высота окна ~400px) 28vh = 112px,
+     и график держит нижний упор 190px — читаемый, но не на весь экран. Перерисовку по
+     факту изменения размера ставит ResizeObserver в src/viz/charts.js — без неё холст
+     остался бы прежних пикселей. */
+  .chart-wrap{height:clamp(190px, 28vh, 260px); position:relative;}
+  /* pan-y: вертикальный свайп по графику скроллит страницу (иначе на телефоне область
+     графика становится «мёртвой зоной» высотой в треть экрана), а горизонтальное движение
+     остаётся нам — им ведётся визир по данным (обработчики touch в charts.js). */
+  .chart-wrap canvas{cursor:crosshair; touch-action:pan-y;}
+  /* Подпись под графиком: как читать мышью и пальцем (фаза 28). Приближение — не самоочевидное
+     действие, а его следы (сдвинутая ось) выглядели как пропавший график. Кегль на полшага ниже
+     .group-desc: строка служебная и не должна конкурировать с легендой. */
+  .chart-nav-hint{margin-top:6px; font-size:10.5px; line-height:1.45; color:var(--text-dim);
+    font-family:'JetBrains Mono',monospace; opacity:.85;}
+  .legend{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; padding-top:10px; border-top:1px solid var(--border);}
+  .legend-item{display:flex; align-items:center; gap:7px; font-size:11.5px; color:var(--text-dim); font-family:'JetBrains Mono',monospace;
+    background:var(--bg-panel-raised); border:1px solid var(--border); border-radius:999px; padding:4px 11px;}
+  .legend-dot{width:10px; height:10px; border-radius:2px;}
+
+  .readouts{display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px;}
+  .readout{background:var(--bg-panel-raised); border:1px solid var(--border); border-radius:10px; padding:10px 12px;}
+  .readout:hover{border-color:var(--border-strong); box-shadow:0 2px 8px var(--shadow-soft);}
+  .readout .name{font-size:11px; color:var(--text-dim); margin-bottom:4px;}
+  .readout .num{font-family:'JetBrains Mono',monospace; font-size:15px; font-weight:600;}
+  .readout .mz{font-size:10px; color:var(--text-dim); margin-top:2px; font-family:'JetBrains Mono',monospace;}
+
+  .log{font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--text-dim); line-height:1.7;
+    white-space:pre-wrap;}
+  .log b{color:var(--amber);}
+
+  /* ---- технологическая схема ---- */
+  /* Контейнер схемы прокручивается по горизонтали. У самого <svg> ширина 100% и max-width в
+     пикселях (их задаёт renderFlowDiagram), поэтому на широком окне прокрутки нет вовсе. Предел
+     сжатия — min-width:min(760px, натуральная ширина), он тоже стоит инлайном из
+     renderFlowDiagram: сжатие схемы определяет ширина КОНТЕЙНЕРА, а не окна (при сайдбаре
+     264…360px рабочая область уже окна на 300…400px), поэтому медиазапрос по ширине окна здесь
+     не подходит — он либо срабатывал бы рано, либо пропускал бы полосу 900…1100px, где схема
+     уже сжата. Как только контейнер уже предела, схема перестаёт сжиматься и уезжает под палец.
+     touch-action:pan-x pan-y — чтобы этот свайп не отбирал у страницы вертикальную прокрутку. */
+  #flowDiagram{width:100%; overflow-x:auto; overscroll-behavior-x:contain; touch-action:pan-x pan-y;}
+  .flow-box{fill:var(--bg-panel-raised); stroke:var(--border); stroke-width:1.5; rx:8;}
+  .flow-label{fill:var(--text-primary); font-family:'Manrope','Segoe UI',sans-serif; font-size:12px; text-anchor:middle;}
+  .flow-sublabel{fill:var(--text-dim); font-family:'JetBrains Mono',monospace; font-size:9px; text-anchor:middle;}
+  .flow-pipe{fill:none; stroke:var(--border); stroke-width:3;}
+  .flow-dot{fill:var(--amber);}
+  /* Подсветка блока: класс .lit навешивает секвенсор (src/ui/flow-diagram.js)
+     только по команде «Запустить симуляцию». Цвет — янтарный акцент темы. */
+  .flow-stage .flow-box,
+  .flow-stage .flow-label,
+  .flow-stage .flow-sublabel{transition:stroke .25s ease-out, stroke-width .25s ease-out, fill .25s ease-out, filter .25s ease-out;}
+  .flow-stage.lit .flow-box{stroke:var(--amber); stroke-width:2;
+    filter:drop-shadow(0 0 9px rgba(var(--amber-rgb),.65));}
+  .flow-stage.lit .flow-label{fill:var(--amber);}
+  .flow-stage.lit .flow-sublabel{fill:var(--amber-dim);}
+  @media (prefers-reduced-motion: reduce){
+    .flow-stage .flow-box,
+    .flow-stage .flow-label,
+    .flow-stage .flow-sublabel{transition:none;}
+  }
+  /* Возвратная линия («рецикл»): частица из правой колонки расходуется в одной из реакций,
+     то есть снова входит в реактор. Пунктир и половинная толщина — чтобы линия читалась как
+     служебная связь, а не как основной поток.
+     ФАЗА 24: линия участвует в проходе. Раньше она была вне секвенсора и на подсвеченной схеме
+     оставалась серой — путь выглядел погасшим. Теперь у возвратов своя последняя ступень
+     (data-flow-stage="5"), и на ней линия со стрелкой перекрашиваются в янтарный.
+     stroke-linecap:round у пунктира: скруглённые штрихи на дуге угла не выглядят рублеными.
+     Подсветка меняет цвет и прозрачность, но НЕ толщину: подросшая на подсветке линия дёргала бы
+     геометрию скруглений, а рядом с ней в ту же секунду идёт бегущая точка. */
+  .flow-recycle{fill:none; stroke:var(--border); stroke-width:1.6; stroke-dasharray:5 4;
+    opacity:.75; stroke-linejoin:round; stroke-linecap:round;}
+  .flow-recycle-arrow{fill:var(--border); opacity:.75;}
+  .flow-recycle-label{fill:var(--text-dim); font-family:'JetBrains Mono',monospace; font-size:9px;}
+  .flow-stage .flow-recycle,
+  .flow-stage .flow-recycle-arrow{transition:stroke .25s ease-out, fill .25s ease-out, opacity .25s ease-out;}
+  .flow-stage.lit .flow-recycle{stroke:var(--amber); opacity:1;}
+  .flow-stage.lit .flow-recycle-arrow{fill:var(--amber); opacity:1;}
+
+  /* Точка на возврате бледнее основной: возврат — служебная связь, и его точка не должна спорить
+     с точками основного потока. Радиус меньше (3 против 4), но он стоит в разметке, а не здесь:
+     геометрические свойства SVG в CSS (r, cx, cy) поддерживаются не везде, а точка обязана быть
+     видимой в любом браузере. */
+  .flow-dot-recycle{fill:var(--amber-dim);}
+  @media (prefers-reduced-motion: reduce){
+    .flow-stage .flow-recycle,
+    .flow-stage .flow-recycle-arrow{transition:none;}
+  }
+
+ /* ---- Модальное окно и Конструктор ---- */
+.modal-overlay {
+  position: fixed; inset: 0; background: var(--scrim); display: none;
+  align-items: flex-start; justify-content: center; z-index: 100;
+  padding: clamp(10px, 4vh, 40px) clamp(8px, 2.5vw, 20px); overflow-y: auto;
+  overscroll-behavior: contain;
+  backdrop-filter: blur(4px); /* Добавлено легкое размытие фона */
+}
+.modal-overlay.open { display: flex; }
+/* Вертикальная центровка модального окна сделана автополями ЭЛЕМЕНТА, а не align-items:center
+   у контейнера. Разница проявляется, когда окно выше экрана (режим для слабовидящих, узкий
+   телефон в ландшафте): при align-items:center flex-контейнер с overflow-y:auto срезает верх
+   окна и до заголовка уже не долистать, а margin:auto в той же ситуации сам обращается в ноль
+   и окно просто прижимается к верху, оставаясь прокручиваемым.
+   justify-content:center у .modal-overlay уже стоит, но горизонтальные автополя ему не мешают:
+   при width:100% свободного места нет, и они тоже дают ноль. */
+.modal-overlay.modal-center > .modal-box { margin-top: auto; margin-bottom: auto; }
+
+.modal-box {
+  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px;
+  padding: clamp(16px, 2.4vw, 32px); width: 100%; max-width: 840px; /* Сделали чуть шире */
+  display: flex; flex-direction: column; gap: clamp(14px, 1.8vw, 24px); /* Увеличили отступы между блоками */
+  box-shadow: 0 16px 40px var(--shadow-soft);
+}
+.modal-box h3 { margin: 0; font-size: 18px; letter-spacing: 0.02em; }
+
+/* Кнопка закрытия */
+.modal-close {
+  background: var(--bg-panel-raised); border: 1px solid var(--border); color: var(--text-dim); border-radius: 8px;
+  padding: 8px 14px; cursor: pointer; font-family: 'Manrope','Segoe UI', sans-serif; font-size: 13px;
+  transition: all .2s ease; display: flex; align-items: center; gap: 6px;
+}
+.modal-close:hover { border-color: var(--red); color: var(--red); background: rgba(var(--red-rgb),.08); }
+.modal-close:active { transform: scale(.95); }
+
+/* Визуальные секции для разделения логики */
+.modal-section {
+  background: var(--bg-deep); border: 1px solid var(--border); border-radius: 10px; padding: clamp(12px, 1.6vw, 20px);
+}
+.modal-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+
+/* Единый стиль полей ввода с подсветкой фокуса */
+.modal-box input[type=text], .modal-box input[type=number], .modal-box textarea {
+  background: var(--bg-panel-raised); border: 1px solid var(--border); color: var(--text-primary);
+  border-radius: 6px; padding: 8px 12px; font-family: 'JetBrains Mono', monospace; font-size: 13px;
+  transition: all .2s ease; outline: none; width: 100%; box-sizing: border-box;
+}
+.modal-box input:hover, .modal-box textarea:hover { border-color: var(--border-strong); }
+.modal-box input:focus, .modal-box textarea:focus { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(var(--amber-rgb), 0.18); }
+.modal-box select { padding: 8px 12px; font-size: 13px; border-radius: 6px; }
+
+/* Описание системы в конструкторе: раскрывающийся блок вместо поля в строке.
+   Строка из пяти полей на узком окне и без того переносится, а описание в 2000 символов
+   растягивало её на пол-экрана — поэтому текст живёт отдельно и по умолчанию свёрнут. */
+.desc-block { border: 1px solid var(--border); border-radius: 10px; background: var(--bg-deep); padding: 10px 14px; }
+.desc-toggle {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 0;
+  background: none; border: none; cursor: pointer; color: var(--amber);
+  font-family: 'Manrope','Segoe UI', sans-serif; font-size: 12.5px; font-weight: 500; text-align: left;
+}
+.desc-toggle:hover { color: var(--text-primary); }
+/* Знак «+»/«−» рисуется текстом, а не поворотом шеврона: у кнопки два состояния с разными
+   подписями («Добавить описание» / «Скрыть описание»), и знак читается однозначно. */
+.desc-toggle-sign {
+  display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px;
+  border: 1px solid var(--border-strong); border-radius: 5px; font-size: 13px; line-height: 1;
+  font-family: 'JetBrains Mono', monospace; color: var(--text-dim); flex: 0 0 auto;
+}
+.desc-toggle:hover .desc-toggle-sign { border-color: var(--amber); color: var(--amber); }
+.desc-body { padding-top: 10px; }
+.desc-body label { display: block; margin-bottom: 4px; font-size: 11px; color: var(--text-dim); }
+/* resize:vertical, а не both: по горизонтали поле и так на всю ширину блока, и растягивание
+   вправо просто вылезало бы за модальное окно. min-height держит поле узнаваемым при rows=4. */
+.modal-box textarea { resize: vertical; min-height: 86px; line-height: 1.55; overflow-wrap: break-word; }
+.desc-count { margin-top: 6px; text-align: right; font-family: 'JetBrains Mono', monospace;
+  font-size: 11px; color: var(--text-dim); }
+.desc-count.near-limit { color: var(--amber); }
+.desc-count.at-limit { color: var(--red); }
+
+/* Кнопки действий внутри конструктора */
+.mini-btn {
+  background: var(--bg-panel-raised); border: 1px solid var(--border); color: var(--amber);
+  border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 12.5px; font-weight: 500;
+  font-family: 'Manrope','Segoe UI', sans-serif; transition: all .2s ease; display: inline-flex; align-items: center; justify-content: center;
+}
+.mini-btn:hover { background: rgba(var(--amber-rgb), 0.1); border-color: var(--amber); box-shadow: 0 0 0 1px rgba(var(--amber-rgb), 0.35); }
+.mini-btn:active { background: rgba(var(--amber-rgb), 0.18); }
+.mini-btn.danger { color: var(--text-dim); } /* По умолчанию тусклый крестик */
+.mini-btn.danger:hover { color: var(--red); background: rgba(var(--red-rgb), 0.1); border-color: var(--red); }
+
+/* ---- Диалог подтверждения (#confirmOverlay, askConfirm в src/ui/dom-utils.js) ----
+   Окно намеренно узкое: в нём три строки (заголовок, предмет действия, пояснение) и две
+   кнопки, и растянутая на 840px карточка конструктора смотрелась бы здесь пустой.
+   z-index выше конструктора (100): подтверждение может подниматься ИЗ конструктора, и
+   тогда оно обязано лечь поверх, а не под него. */
+#confirmOverlay { z-index: 200; }
+.confirm-box { max-width: 460px; gap: clamp(10px, 1.2vw, 14px); }
+.confirm-head { display: flex; align-items: center; gap: 12px; }
+/* Иконка на площадке-подложке того же тона, что и кнопка: так знак читается как часть
+   интерфейса, а не как приклеенная картинка. Цвет по умолчанию акцентный, у необратимых
+   действий его перекрывает .danger (класс ставит askConfirm). */
+.confirm-icon { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center; color: var(--amber);
+  background: rgba(var(--amber-rgb), .12); box-shadow: 0 0 0 1px rgba(var(--amber-rgb), .18) inset; }
+.confirm-icon svg { width: 20px; height: 20px; display: block; }
+.confirm-icon.danger { color: var(--red); background: rgba(var(--red-rgb), .12);
+  box-shadow: 0 0 0 1px rgba(var(--red-rgb), .18) inset; }
+.confirm-head h3 { font-size: 16px; }
+/* Предмет действия — имя системы или файла. overflow-wrap:anywhere обязателен: имя печатает
+   пользователь, и одно длинное слово без пробелов иначе растянуло бы окно за край экрана. */
+.confirm-subject { font-size: 14px; font-weight: 600; color: var(--text-primary);
+  line-height: 1.45; overflow-wrap: break-word; overflow-wrap: anywhere; }
+.confirm-note { font-size: 12.5px; color: var(--text-dim); line-height: 1.6; }
+/* :empty — не косметика: askConfirm вызывается и без пояснения, а пустой блок оставлял бы
+   в окне лишний зазор (gap применяется к пустому элементу так же, как к заполненному). */
+.confirm-subject:empty, .confirm-note:empty { display: none; }
+/* Кнопки прижаты вправо и переносятся: в английском режиме и в режиме для слабовидящих
+   подписи длиннее, а окно уже 460px. flex-wrap оставляет им путь на вторую строку вместо
+   выдавливания за край. */
+.confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px;
+  padding-top: 4px; }
+/* Кнопка подтверждения — залитая, как .run-btn: главное действие в окне должно быть видно
+   без чтения. Цвет текста var(--on-accent) работает в обеих темах именно потому, что в
+   тёмной теме акценты светлые, а в светлой тёмные: на #ff6b6b тёмный текст #1a1200 даёт
+   6,8:1, на #c03530 белый — 5,5:1 (WCAG AA для обычного кегля в обоих случаях). */
+.confirm-ok { background: var(--amber); color: var(--on-accent); border: 1px solid transparent;
+  border-radius: 6px; padding: 7px 14px; cursor: pointer; font-size: 12.5px; font-weight: 600;
+  font-family: 'Manrope','Segoe UI', sans-serif; transition: filter .15s ease, box-shadow .15s ease;
+  display: inline-flex; align-items: center; justify-content: center; }
+.confirm-ok:hover { filter: brightness(1.06); box-shadow: 0 2px 10px rgba(var(--amber-rgb), .32); }
+.confirm-ok:active { filter: brightness(.97); box-shadow: none; }
+.confirm-ok.danger { background: var(--red); }
+.confirm-ok.danger:hover { box-shadow: 0 2px 10px rgba(var(--red-rgb), .32); }
+
+/* Строки с частицами: подсветка строки при наведении */
+.species-row {
+  display: flex; gap: 10px; align-items: center; margin-bottom: 8px; flex-wrap: wrap;
+  padding: 8px 12px; border-radius: 8px; border: 1px solid transparent;
+  transition: all .2s ease; background: var(--bg-panel);
+}
+.species-row:hover { background: var(--bg-panel-raised); border-color: var(--border); }
+.species-row-header { display: flex; gap: 10px; padding: 0 12px; margin-bottom: 8px; color: var(--text-dim); font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; }
+
+/* Карточки реакций */
+.reaction-block {
+  border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; 
+  background: var(--bg-panel); transition: border-color .2s ease, box-shadow .2s ease;
+}
+.reaction-block:hover { border-color: var(--border-strong); box-shadow: 0 4px 12px var(--shadow-soft); }
+
+.reaction-block-header {
+  display: flex; gap: 12px; align-items: center; margin-bottom: 14px; 
+  background: var(--bg-panel-raised); padding: 10px 14px; border-radius: 8px;
+}
+/* min-width: min(240px,100%) — колонка стехиометрии не должна быть уже 240px, пока это
+   влезает в окно; на экране 320px запись min(…,100%) снимает требование, иначе карточка
+   реакции вылезала бы за модальное окно и тянула горизонтальную прокрутку страницы. */
+.reaction-block .stoich-col { background: var(--bg-deep); padding: 14px; border-radius: 8px; border: 1px solid var(--border); flex: 1; min-width: min(240px, 100%); display: flex; flex-direction: column; gap: 8px; }
+.reaction-block .stoich-col-title { font-size: 11px; text-transform: uppercase; color: var(--text-dim); letter-spacing: .06em; margin-bottom: 4px; font-weight: 600;}
+
+/* Строки стехиометрии */
+.stoich-row { display: flex; gap: 8px; align-items: center; padding: 4px; border-radius: 6px; transition: background .2s ease; }
+.stoich-row:hover { background: var(--bg-panel-raised); }
+.stoich-row .select-wrap { flex: 1; }
+
+.builder-error { color: var(--red); font-size: 13px; font-family: 'JetBrains Mono', monospace; min-height: 18px; padding: 0 4px; }
+/* ================= ДИСПЛЕЙ «ЧТО СОБРАНО» (#buildDisplay) =================
+   Поля конструктора показывают ВВОД, дисплей — следствия ввода: m/z, баланс заряда стадии,
+   колонки технологической схемы и список причин, по которым система не сохранится. Он стоит
+   первым блоком окна, потому что нужен в момент правки, а не после неё.
+   Содержимое собирает renderBuildDisplay() (src/ui/reaction-builder.js), разметка — index.html. */
+.build-display{border:1px solid var(--border); border-radius:12px; background:var(--bg-panel);
+  padding:14px 16px; margin-bottom:18px; display:flex; flex-direction:column; gap:10px;}
+.bd-head{display:flex; gap:12px; align-items:center; flex-wrap:wrap;}
+.bd-title{font-size:12px; text-transform:uppercase; letter-spacing:.06em; font-weight:600;
+  color:var(--text-dim);}
+/* Строка состояния: сохранится система или нет. Цвет здесь не единственный различитель — рядом
+   всегда стоит число ошибок или замечаний словами, иначе плашка ничего не сообщала бы тому, кто
+   цвета не различает. */
+.bd-state{margin-left:auto; font-size:11.5px; font-family:'JetBrains Mono',monospace;
+  padding:3px 10px; border-radius:999px; border:1px solid var(--border);
+  color:var(--text-dim); background:var(--bg-panel-raised);}
+.bd-state b{font-weight:600;}
+.bd-state.ok{border-color:rgba(var(--green-rgb),.55); color:var(--green);
+  background:rgba(var(--green-rgb),.10);}
+.bd-state.warn{border-color:rgba(var(--amber-rgb),.55); color:var(--amber);
+  background:rgba(var(--amber-rgb),.10);}
+.bd-state.bad{border-color:rgba(var(--red-rgb),.55); color:var(--red);
+  background:rgba(var(--red-rgb),.10);}
+/* Карточки частиц. Сетка с автозаполнением: на широком окне в ряд встаёт шесть карточек, на
+   узком — одна, и ни при какой ширине не появляется горизонтальная прокрутка. */
+.bd-species{display:grid; grid-template-columns:repeat(auto-fill, minmax(150px,1fr)); gap:8px;}
+.bd-card{display:flex; flex-direction:column; gap:2px; padding:8px 10px; border-radius:9px;
+  border:1px solid var(--border); background:var(--bg-panel-raised); font-size:11.5px;
+  line-height:1.5; color:var(--text-dim); min-width:0;
+  transition:border-color .15s ease, transform .15s ease, box-shadow .15s ease;}
+.bd-card:hover{transform:translateY(-1px); border-color:var(--border-strong);
+  box-shadow:0 4px 12px var(--shadow-soft);}
+.bd-card.warn{border-color:rgba(var(--amber-rgb),.6);}
+.bd-card.error{border-color:rgba(var(--red-rgb),.65); background:rgba(var(--red-rgb),.07);}
+.bd-card-top{display:flex; align-items:center; gap:8px; min-width:0;}
+.bd-card-name{flex:1; min-width:0; color:var(--text-primary); font-size:13px; font-weight:600;
+  overflow-wrap:break-word;}
+.bd-empty{color:var(--text-dim); font-weight:400; font-style:italic;}
+/* Заряд — отдельной плашкой, а не строчкой в столбце цифр: он решает, попадёт частица в спектр
+   вообще (нейтральная не попадёт) и куда встанет её линия (m/z = m/|z|). Рамка цветом текста —
+   чтобы не заводить ещё один набор переменных под фон в двух темах. */
+.bd-q{flex:0 0 auto; min-width:32px; text-align:center; padding:1px 7px; border-radius:6px;
+  border:1px solid currentColor; background:transparent;
+  font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:600;}
+.bd-q.pos{color:var(--amber);}
+.bd-q.neg{color:var(--cyan);}
+.bd-q.zero{color:var(--text-dim); opacity:.75;}
+.bd-card-row{display:block; overflow-wrap:break-word; font-family:'JetBrains Mono',monospace;
+  font-size:11px;}
+.bd-card-row b{color:var(--text-primary); font-weight:600;}
+.bd-role{margin-top:2px; font-size:10.5px; text-transform:uppercase; letter-spacing:.04em;
+  color:var(--text-dim); opacity:.85;}
+/* Мини-ось m/z в карточке частицы: показывает, где встанет линия в спектре, и не наложится ли
+   на соседа. Логарифмическая шкала, маркеры — цвета палитры графиков; текущая подсвечена
+   янтарным кольцом. Полоса 100% ширины, высота ~18px; засыпка с рисками и маркерами лежит в
+   одном position:relative контейнере, поэтому маркер не вылезает за кромку. */
+.bd-mz-axis{position:relative; display:block; height:18px; margin:3px 0 1px; padding:0;
+  border-radius:5px; background:rgba(var(--cyan-rgb, 95,168,255),.06);
+  border:1px solid var(--border); overflow:hidden; font-family:'JetBrains Mono',monospace;}
+.bd-mz-tick{position:absolute; bottom:0; font-size:8px; color:var(--text-dim);
+  transform:translateX(-50%); line-height:1; padding-top:7px; pointer-events:none;}
+.bd-mz-tick:before{content:""; position:absolute; left:50%; top:0; height:3px; width:1px;
+  background:var(--border-strong); transform:translateX(-50%);}
+.bd-mz-mark{position:absolute; top:3px; width:6px; height:6px; border-radius:50%;
+  transform:translateX(-3px); border:1px solid var(--bg-panel);}
+.bd-mz-mark.me{width:9px; height:9px; top:1.5px; transform:translateX(-4.5px); z-index:2;}
+/* Степпер заряда в карточке частицы: кнопки «−»/«+» вокруг значения. */
+.bd-q-stepper{display:inline-flex; align-items:center; gap:1px; padding:1px 2px;
+  border-radius:6px; border:1px solid var(--border); background:var(--bg-panel-raised);
+  font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; line-height:1;}
+.bd-q-stepper.pos{border-color:rgba(var(--amber-rgb),.5); background:rgba(var(--amber-rgb),.08);}
+.bd-q-stepper.neg{border-color:rgba(var(--cyan-rgb),.5); background:rgba(var(--cyan-rgb),.08);}
+.bd-q-stepper.zero{opacity:.85;}
+.bd-q-stepper b{min-width:22px; text-align:center; color:var(--text-primary);}
+.bd-q-btn{width:20px; height:20px; border:none; border-radius:5px; cursor:pointer;
+  background:transparent; color:var(--text-dim); font-size:15px; line-height:1; font-weight:700;
+  display:flex; align-items:center; justify-content:center;}
+.bd-q-btn:hover{background:var(--border); color:var(--text-primary);}
+.bd-q-btn:active{transform:scale(.92);}
+/* Мини-спектр «что увидит квадруполь» в дисплее сборки. */
+.bd-spectrum{display:flex; flex-direction:column; gap:4px; padding:8px 10px 8px 10px;
+  border-radius:9px; border:1px solid var(--border); background:var(--bg-panel-raised);}
+.bd-sp-title{font-size:11px; color:var(--text-dim); text-transform:uppercase; letter-spacing:.04em;}
+.bd-sp-canvas{position:relative; display:block; height:70px; border-radius:6px;
+  background:linear-gradient(180deg, var(--bg-panel) 0%, var(--bg-panel-raised) 100%);
+  border:1px solid var(--border); overflow:visible;
+  /* ИСПРАВЛЕНО: верхний отступ под подписи пиков (bottom:100% = выше кромки канваса), и
+     НИЖНИЙ под засечки шкалы (bd-sp-tick стоит на bottom:-14px, то есть НИЖЕ кромки канваса).
+     Без нижнего отступа засечки «2,8» / «21» / «40» налезали на следующую строку — на нейтральные
+     частицы или на блок претензий. 18px сверху + 16px снизу = подписи и засечки не конфликтуют. */
+  margin-top:18px; margin-bottom:16px;}
+.bd-sp-canvas:before{content:""; position:absolute; left:0; right:0; bottom:0; height:1px;
+  background:var(--border-strong);}
+.bd-sp-tick{position:absolute; bottom:-14px; font-size:8.5px; color:var(--text-dim);
+  transform:translateX(-50%); font-family:'JetBrains Mono',monospace; line-height:1;}
+.bd-sp-tick:before{content:""; position:absolute; left:50%; bottom:14px; height:4px; width:1px;
+  background:var(--border-strong); transform:translateX(-50%);}
+.bd-sp-peak{position:absolute; bottom:0; width:7px; border-radius:3px 3px 0 0;
+  transform:translateX(-3.5px); box-shadow:0 0 4px rgba(0,0,0,.25); transition:height .15s;}
+.bd-sp-label{position:absolute; bottom:100%; transform:translateX(-50%);
+  font-size:9px; font-weight:600; white-space:nowrap; padding-bottom:2px; pointer-events:none;}
+.bd-sp-neutral{font-size:10.5px; color:var(--text-dim); padding-top:2px;}
+.bd-sp-neutral b{color:var(--text-primary);}
+/* Стадии на дисплее. Строка одна на реакцию: название, само уравнение и хвост с балансом
+   заряда. Уравнение набрано моноширинным шрифтом — в нём стоят надстрочные знаки заряда (Fe²⁺) и
+   подстрочные индексы формулы, и в пропорциональном шрифте они разъезжаются. */
+.bd-eqs{display:flex; flex-direction:column; gap:6px;}
+.bd-eq{display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; padding:7px 10px;
+  border-radius:9px; border:1px solid var(--border); border-left:3px solid var(--border-strong);
+  background:var(--bg-panel-raised); font-size:11.5px; line-height:1.55; color:var(--text-dim);}
+.bd-eq.error{border-left-color:var(--red); background:rgba(var(--red-rgb),.07);}
+.bd-eq-name{flex:0 0 auto; max-width:40%; color:var(--text-primary); font-weight:600;
+  overflow-wrap:break-word;}
+.bd-eq-body{flex:1 1 180px; min-width:0; font-family:'JetBrains Mono',monospace; font-size:12px;
+  color:var(--text-primary); overflow-wrap:break-word;}
+.bd-eq-tail{flex:0 0 auto; font-family:'JetBrains Mono',monospace; font-size:11px;}
+.bd-eq-tail b{color:var(--text-primary); font-weight:600;}
+/* Колонки технологической схемы: что уедет в реактор, что появится только в ходе реакции.
+   Пустая строка не должна оставлять пустой отступ — отсюда :empty{display:none}. */
+.bd-flow{font-size:11.5px; line-height:1.65; color:var(--text-dim); overflow-wrap:break-word;}
+.bd-flow:empty{display:none;}
+.bd-flow b{color:var(--text-primary); font-weight:600;}
+/* Претензии. Красное — система не сохранится, янтарное — сохранится, но посчитает не то, чего
+   ждут. Цвет дублируется значком и самим текстом: «сохранить нельзя» написано словами. */
+.bd-warn{display:flex; flex-direction:column; gap:5px;}
+.bd-warn:empty{display:none;}
+.bd-issue{display:flex; gap:8px; align-items:baseline; padding:7px 10px; border-radius:9px;
+  font-size:11.5px; line-height:1.55; color:var(--text-primary); overflow-wrap:break-word;}
+.bd-issue.error{background:rgba(var(--red-rgb),.10); border:1px solid rgba(var(--red-rgb),.45);}
+.bd-issue.warn{background:rgba(var(--amber-rgb),.10); border:1px solid rgba(var(--amber-rgb),.45);}
+.bd-issue b{font-weight:600;}
+.bd-mark{flex:0 0 auto; font-family:'JetBrains Mono',monospace; font-size:12px;}
+.bd-issue.error .bd-mark{color:var(--red);}
+.bd-issue.warn .bd-mark{color:var(--amber);}
+/* «Пока ничего нет» — пунктиром: рамка есть, но она явно не про содержимое, а про его отсутствие. */
+.bd-none{padding:8px 10px; border-radius:9px; border:1px dashed var(--border);
+  font-size:11.5px; color:var(--text-dim); text-align:center;}
+
+/* ================= ДЕКОРАТИВНЫЕ АНИМАЦИИ КОНСТРУКТОРА =================
+   Правило одно: анимация подтверждает то, что уже произошло, и не сообщает ничего сама.
+   Смысл всегда написан словами рядом — движение только показывает, КУДА смотреть. Отсюда
+   и сдержанность: ни один сдвиг не больше 6 px, ни одна длительность не больше 0,32 с.
+   Три штуки на весь конструктор:
+     .bd-in    — строка появилась. Задержка берётся из --i (номер строки, ставит
+                 renderBuilderSpecies), поэтому список выкладывается лестницей, а не вспыхивает
+                 целиком. Ступень 35 мс, номер зажат девятью: десятая строка ждала бы уже
+                 треть секунды, и появление читалось бы как задержка отклика.
+     .bd-flash — блок дисплея пересобрался. Ставится только при РЕАЛЬНОЙ смене текста
+                 (bdSet сравнивает с прошлым), иначе бы мигало на каждое нажатие клавиши.
+     .bd-shake — сохранить нельзя. Единственная анимация, которая отвечает на действие
+                 отказом, и потому единственная заметная.
+   Все три сняты при системной настройке «меньше движения» ниже. */
+@keyframes bd-in{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;}}
+@keyframes bd-flash{from{background-color:rgba(var(--amber-rgb),.16);} to{background-color:transparent;}}
+@keyframes bd-shake{0%,100%{transform:none;} 20%{transform:translateX(-4px);}
+  40%{transform:translateX(4px);} 60%{transform:translateX(-2px);} 80%{transform:translateX(2px);}}
+.bd-in{animation:bd-in .26s cubic-bezier(.22,.68,.4,1) both;
+  animation-delay:calc(var(--i,0) * 35ms);}
+.bd-flash{animation:bd-flash .5s ease-out 1;}
+.bd-shake{animation:bd-shake .32s ease-in-out 1;}
+/* Отключённое движение — это «нет», а не «медленнее»: настройку prefers-reduced-motion ставят
+   те, кому анимация мешает физически (укачивание, вестибулярные нарушения). Гасим и подъём
+   карточки по наведению — он тоже движение, хотя и живёт в transition, а не в keyframes. */
+@media (prefers-reduced-motion: reduce){
+  .bd-in, .bd-flash, .bd-shake{animation:none;}
+  .bd-card:hover, .reaction-block:hover{transform:none;}
+}
+
+/* ---- Частица в цифрах (чип под строкой частицы) ----
+   Занимает всю ширину строки и переносится на свою полосу: рядом с полями ввода чип
+   сжимался бы до нечитаемых обрывков. Здесь пересчитанные m/z, формула и наличие изотопных
+   данных — то, что иначе выяснилось бы только по виду спектра. */
+.species-chip{flex:1 0 100%; margin-top:2px; padding:5px 2px 0; border-top:1px dashed var(--border);
+  font-family:'JetBrains Mono',monospace; font-size:11px; line-height:1.6; color:var(--text-dim);
+  overflow-wrap:break-word;}
+.species-chip b{color:var(--text-primary); font-weight:600;}
+
+/* ---- Добавление частицы: кнопка и готовый список элементов ----
+   Два способа одного действия стоят одной строкой: пустая частица (всё руками) и готовый
+   элемент (символ, табличная масса IUPAC, формула). Разносить их по разным местам окна незачем —
+   выбор между ними делается в одну секунду.
+   На узком экране список уходит под кнопку переносом, а не сжимается: в подписи варианта стоят
+   название элемента и масса, и обрезать их бессмысленно — за массой список и заводили. */
+.species-add{display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; margin-top:12px;}
+.species-add-pick{display:flex; flex-direction:column; gap:4px; flex:1 1 260px; min-width:0;
+  font-size:11px; color:var(--text-dim);}
+.species-add-pick .select-wrap{width:100%;}
+/* Список элементов в самой строке частицы (первая колонка) — это тот же .select-wrap, поэтому
+   здесь только ширина содержимого: раскладку строки задаёт .species-row, а стрелку списка —
+   .select-wrap::after, и мешать им нельзя. Полная ширина нужна, чтобы в закрытом виде читалось
+   хотя бы «Fe — железо», а не один символ.
+   ИСПРАВЛЕНО: правый отступ у select в строке частицы раньше был общий (34px под стрелку
+   .select-wrap::after), но стрелка списка — это ::after у .select-wrap, а сам select шириной
+   100% уходил под неё, и у узкого «— СВОЙ СОСТАВ —» текст налезал на стрелку. Увеличим правый
+   padding именно у этого селекта, чтобы текст не доходил до стрелки. */
+.species-elem select{width:100%; min-width:0; padding-right:30px;}
+
+  /* ---- Раздел «Настройки» ---- */
+  .settings-grid{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:16px 0 24px;}
+  @media (max-width: 760px){ .settings-grid{grid-template-columns:1fr;} }
+  .settings-card{background:var(--bg-panel-raised); border:1px solid var(--border); border-radius:12px;
+    padding:18px 20px; display:flex; flex-direction:column; gap:12px; box-shadow:0 1px 2px var(--shadow-soft);}
+  .settings-card:hover{border-color:var(--border-strong);}
+  .settings-card-head{display:flex; align-items:flex-start; gap:12px;}
+  .settings-icon{width:38px; height:38px; flex-shrink:0; border-radius:10px; display:flex; align-items:center;
+    justify-content:center; background:rgba(var(--amber-rgb),.12); box-shadow:0 0 0 1px rgba(var(--amber-rgb),.18) inset;}
+  .settings-icon svg{width:20px; height:20px; display:block;}
+  .settings-card-title{font-size:14px; font-weight:600; color:var(--text-primary); margin:0;}
+  .settings-card-desc{font-size:12px; color:var(--text-dim); line-height:1.55; margin:0;}
+  .settings-row{display:flex; align-items:center; justify-content:space-between; gap:14px;
+    padding-top:10px; border-top:1px solid var(--border);}
+  .settings-row + .settings-row{margin-top:2px;}
+  .settings-row-label{font-size:12.5px; color:var(--text-primary); font-weight:500;}
+  .settings-row-sub{font-size:11px; color:var(--text-dim); margin-top:2px;}
+
+  /* переключатель-пилюля */
+  .switch{position:relative; display:inline-block; width:42px; height:24px; flex-shrink:0; cursor:pointer;}
+  .switch input{opacity:0; width:0; height:0; position:absolute;}
+  .switch .track{position:absolute; inset:0; background:var(--bg-deep); border:1px solid var(--border);
+    border-radius:999px; transition:background .18s ease, border-color .18s ease;}
+  .switch .thumb{position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%;
+    background:var(--text-dim); transition:transform .18s cubic-bezier(.4,0,.2,1), background .18s ease;}
+  .switch input:checked + .track{background:rgba(var(--amber-rgb),.22); border-color:var(--amber);}
+  .switch input:checked + .track .thumb{transform:translateX(18px); background:var(--amber);
+    box-shadow:0 0 8px rgba(var(--amber-rgb),.6);}
+
+  /* переключатель темы: два сегмента */
+  .theme-switch{display:flex; background:var(--bg-deep); border:1px solid var(--border); border-radius:10px;
+    padding:3px; gap:3px;}
+  .theme-seg{flex:1; display:flex; align-items:center; justify-content:center; gap:7px; padding:8px 10px;
+    border-radius:7px; font-size:12px; font-weight:600; color:var(--text-dim); cursor:pointer;
+    background:transparent; border:none; font-family:'Manrope','Segoe UI',sans-serif; transition:all .18s ease;}
+  .theme-seg svg{width:15px; height:15px;}
+  .theme-seg.active{background:var(--amber); color:var(--on-accent); box-shadow:0 0 10px rgba(var(--amber-rgb),.35);}
+  /* 1.42: плотность пикселей — четыре сегмента под подписью строки */
+  .settings-row-stack{flex-direction:column; align-items:stretch; gap:10px;}
+  .px-switch{width:100%;}
+  .px-switch .theme-seg{padding:7px 6px; font-variant-numeric:tabular-nums;}
+
+  .settings-badge{display:inline-flex; align-items:center; gap:6px; font-size:10.5px; font-weight:600;
+    letter-spacing:.04em; text-transform:uppercase; line-height:1.5; padding:5px 10px; border-radius:999px;
+    background:rgba(var(--green-rgb),.14); color:var(--green); border:1px solid rgba(var(--green-rgb),.3);}
+  .settings-badge.idle{background:rgba(125,139,153,.14); color:var(--text-dim); border-color:var(--border);}
+  .settings-note{display:flex; gap:10px; align-items:flex-start; background:var(--bg-panel); border:1px solid var(--border);
+    border-radius:10px; padding:12px 14px; font-size:12px; color:var(--text-dim); line-height:1.6;}
+  .settings-note svg{width:16px; height:16px; flex-shrink:0; margin-top:1px; color:var(--amber);}
+
+  /* ---- Toast Уведомления ---- */
+  /* ПОЧЕМУ У ВСЕХ ПЛАШЕК ОДНА ШИРИНА (правка фазы 24). Раньше стояло max-width вместе с
+     align-items:flex-end, то есть каждая плашка мерилась по своему тексту: «Автосохранение
+     включено» — узкая, «Восстановлен автосохранённый сеанс эксперимента» — во все 380px. Стопка
+     из четырёх таких выходила лесенкой с рваным левым краем и четырьмя цветными полосками на
+     разной глубине — ровно то, что было на скриншоте. width (а не max-width) плюс
+     align-items:stretch дают всем одну колонку: левый край и полоски выстраиваются в линию.
+     min(380px, 100vw − 32px): 380px — прежняя ширина тоста с текстом в одну строку, 32px — поле
+     24px справа и 8px слева, чтобы длинное слово (в тосты подставляются имена систем, которые
+     печатает пользователь) не растянуло плашку за край и не включило горизонтальную прокрутку
+     ВСЕЙ страницы.
+     pointer-events: контейнер и плашки для мыши прозрачны — стопка висит над 3D-полотном и не
+     должна перехватывать вращение камеры; кликается только крестик. */
+  .toast-container { position: fixed; bottom: 20px; right: 24px; left: auto;
+    width: min(380px, calc(100vw - 32px)); display: flex; flex-direction: column;
+    align-items: stretch; gap: 8px; z-index: 1000; pointer-events: none; }
+  .toast { width: 100%; box-sizing: border-box; overflow-wrap: break-word; overflow-wrap: anywhere;
+    background: var(--bg-panel-raised); border: 1px solid var(--border); border-left: 4px solid var(--amber);
+    color: var(--text-primary); padding: 11px 12px 11px 13px; border-radius: 10px; font-size: 13px;
+    line-height: 1.45; box-shadow: 0 6px 18px var(--shadow-soft); opacity: 0; transform: translateX(20px);
+    transition: opacity .3s ease, transform .3s ease; display: flex; align-items: flex-start; gap: 9px; }
+  .toast.show { opacity: 1; transform: translateX(0); }
+  /* Кружок слева повторяет смысл цветной полоски знаком: полоска стоит у самого края плашки и
+     читается плохо, а на монохромном экране и в версии для слабовидящих не читается вовсе. */
+  .toast-ico { flex: 0 0 auto; width: 17px; height: 17px; margin-top: 1px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1;
+    font-weight: 700; background: rgba(var(--amber-rgb),.16); color: var(--amber); }
+  .toast-msg { flex: 1 1 auto; min-width: 0; }   /* min-width:0 — без него flex не даёт переносить длинную строку */
+  /* Счётчик повторов: одно и то же предупреждение (например, о плохом вакууме — оно приходит на
+     каждом пересчёте, пока ползунок давления стоит внизу) не плодит плашки, а надбавляет число. */
+  .toast-count { flex: 0 0 auto; margin-top: 1px; padding: 0 6px; border-radius: 999px;
+    font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 17px; color: var(--text-dim);
+    background: var(--bg-panel); border: 1px solid var(--border); }
+  .toast-x { flex: 0 0 auto; width: 18px; height: 18px; margin-top: 0; padding: 0; border: 0;
+    border-radius: 5px; background: transparent; color: var(--text-dim); font-size: 15px; line-height: 1;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; pointer-events: auto; }
+  .toast-x:hover { color: var(--red); background: rgba(var(--red-rgb),.1); }
+  .toast.success { border-left-color: var(--green); }
+  .toast.success .toast-ico { background: rgba(var(--green-rgb),.16); color: var(--green); }
+  .toast.error { border-left-color: var(--red); }
+  .toast.error .toast-ico { background: rgba(var(--red-rgb),.16); color: var(--red); }
+  /* Тип «info» — сообщение о штатном, но неочевидном режиме работы прибора (например, вырождение
+     фильтра масс в ионопровод при релятивистской энергии ввода). Цвет совпадает с базовым
+     янтарным: правило записано явно, чтобы смена цвета базового .toast не перекрасила
+     информационные сообщения в зелёный или красный «по наследству». */
+  .toast.info { border-left-color: var(--amber); }
+
+  footer{padding:10px 24px; font-size:11px; color:var(--text-dim); font-family:'JetBrains Mono',monospace;
+    border-top:1px solid var(--border);}
+
+  /* ---- единый набор иконок кнопок: 24px-сетка, штрих 2px, цвет от кнопки ---- */
+  .btn-ico{width:14px; height:14px; display:inline-block; vertical-align:-2.5px; margin-right:10px; flex:0 0 auto;}
+.mini-btn .btn-ico{margin-right:8px;}
+  .run-btn .btn-ico{margin-right:10px;}
+  /* ВАЖНО: не :only-child — текстовый узел не элемент, и правило обнуляло отступ у кнопок с текстом */
+  .mini-btn.icon-only .btn-ico{margin-right:0; vertical-align:-2.5px;}
+  .export-btn .btn-ico{margin-right:8px;}
+
+  /* ---- версия для слабовидящих ---- */
+  html[data-a11y]{--text-dim:#a9b6c2;}
+  html[data-a11y][data-theme="light"]{--text-dim:#3a444e;}
+  html[data-a11y] body{font-size:16px;}
+  html[data-a11y] label{font-size:15px !important;}
+  html[data-a11y] .val{font-size:15px !important;}
+  html[data-a11y] .group-title{font-size:14.5px !important;}
+  html[data-a11y] .group-desc{font-size:14.5px !important; line-height:1.75;}
+  html[data-a11y] .hint{font-size:13.5px !important;}
+  html[data-a11y] .chart-nav-hint{font-size:13px !important; opacity:1;}
+  html[data-a11y] .tab-btn{font-size:16px !important;}
+  html[data-a11y] .mini-btn{font-size:14.5px !important; padding:9px 14px;}
+  html[data-a11y] .export-btn{font-size:13.5px !important;}
+  html[data-a11y] .run-btn{font-size:17px !important;}
+  html[data-a11y] .log{font-size:14px !important; line-height:1.7;}
+  html[data-a11y] .page-full-inner p, html[data-a11y] .page-full-inner ul{font-size:16px !important; line-height:1.85;}
+  html[data-a11y] .settings-card-desc{font-size:14.5px !important;}
+  html[data-a11y] .settings-row-label{font-size:15.5px !important;}
+  html[data-a11y] .settings-row-sub{font-size:13.5px !important;}
+  html[data-a11y] .panel-head h2{font-size:17px !important;}
+  html[data-a11y] .legend{font-size:14px !important;}
+  /* Дисплей конструктора в режиме крупного шрифта. Крупнее становится всё, что читают строкой:
+     карточки частиц, уравнения стадий, строка состояния и список претензий. Заряд поднят
+     отдельно и сильнее остального — по нему решают, попадёт ли частица в спектр вообще, и это
+     самая короткая надпись на дисплее, ей крупный кегль ничего не ломает. */
+  html[data-a11y] .species-chip{font-size:13px !important; line-height:1.7;}
+  html[data-a11y] .bd-state{font-size:13px !important;}
+  html[data-a11y] .bd-card, html[data-a11y] .bd-card-row{font-size:13px !important; line-height:1.7;}
+  html[data-a11y] .bd-card-name{font-size:14.5px !important;}
+  html[data-a11y] .bd-q{font-size:14px !important;}
+  html[data-a11y] .bd-role{font-size:12px !important; opacity:1;}
+  html[data-a11y] .bd-eq, html[data-a11y] .bd-eq-tail{font-size:13px !important; line-height:1.7;}
+  html[data-a11y] .bd-eq-body{font-size:14px !important;}
+  html[data-a11y] .bd-flow, html[data-a11y] .bd-issue,
+  html[data-a11y] .bd-none{font-size:13px !important; line-height:1.7;}
+  html[data-a11y] :focus-visible{outline:3px solid var(--amber); outline-offset:3px;}
+  html[data-a11y] input[type="range"]{height:22px;}
+
+  /* ==================== АДАПТИВ ====================
+     Порядок правил в файле = порядок применения: базовые размеры выше уже «резиновые»
+     (clamp по ширине окна), а здесь лежат только переломы раскладки, которые плавным
+     масштабированием не выражаются: смена числа колонок, порядок блоков, размеры под палец.
+     Шесть порогов по ширине и один запрос по возможностям устройства:
+       ≤1180px — окно ноутбука или половина монитора: поля поджимаются, показания a/q
+                 компактнее, подписи технологической схемы крупнее (схема уже сжата до упора);
+       ≤900px  — раскладка «сайдбар + рабочая область» становится одноколоночной;
+       ≤700px  — телефон: накладные панели, схема с прокруткой, отказ от мышиных подсказок;
+       ≤640px  — поля ввода 16px (иначе iOS зумит страницу), модальное окно во весь экран;
+       ≤480px  — телефон в портретной ориентации: минимальные поля и кегли;
+       ≤400px  — самый узкий кадр (320…400px: iPhone SE, Android 360px, сложенный смартфон,
+                 максимально сжатое окно настольного браузера) — поджимается «обвязка»
+                 (поля панелей, логотип, накладные панели полотна), но НЕ читаемость текста.
+       (hover:none) — тач-устройство любой ширины: тап-цели крупнее, мышиные подсказки прочь.
+     У раздела «Настройки» есть свой локальный запрос (max-width:760px) рядом с .settings-grid.
+     Плавность: все переходы между порогами идут по clamp-ам базовых правил, поэтому при
+     медленном изменении ширины окна ничего не «прыгает», кроме самих переломов колонок. */
+
+  @media (max-width:1180px){
+    .header{padding:14px 18px;}
+    .tab-nav{padding:0 14px;}
+    footer{padding:9px 14px;}
+    /* Показания a/q компактнее. Ширину панели инструментов здесь трогать не нужно: делёж
+       верхней полосы задан в базовом правиле в процентах (50% − 21px, см. .viz3d-readout)
+       и работает на любой ширине сам. */
+    .viz3d-readout{min-width:150px; padding:10px 12px;}
+    /* Подписи технологической схемы крупнее ИМЕННО с этого порога: здесь схема упирается в
+       предел сжатия. Ширина её контейнера = окно − сайдбар (28vw) − поля .main (2×24) − поля
+       .panel с рамкой (2×18+2) = 0,72·W − 86; предел 760px (min-width из renderFlowDiagram)
+       достигается при W ≈ 1175px, ниже масштаб стоит на 760/990 = 0,768 и схема уезжает под
+       палец. При 12/9 единицах viewBox это дало бы 9,2/6,9px — мелко; 13/10 единиц дают
+       10,0/7,7px. Порог именно 1180px: при 1180px контейнер 763px, то есть область предела
+       накрыта целиком, а при пороге 1100px осталась бы полоса 1100…1175px, где схема уже
+       сжата до упора, а подписи ещё мелкие.
+       Запас внутри блока: 16 знаков (FLOW_LABEL_MAX) кеглем 13 единиц пропорциональным
+       Space Grotesk (≈0,545 единицы на знак) — около 113 единиц при ширине блока 130. */
+    .flow-label{font-size:13px;}
+    .flow-sublabel{font-size:10px;}
+  }
+
+  @media (max-width:900px){
+    /* Одна колонка. Прокрутку берёт на себя страница целиком, поэтому у сайдбара и рабочей
+       области собственная прокрутка снимается — иначе получилось бы два вложенных скролла
+       («ловушка прокрутки»: палец внутри панели не листает страницу). */
+    .page.active{grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto;
+      overflow-y:auto; overflow-x:hidden;}
+    .sidebar, .viz3d-sidebar{border-right:none; border-bottom:1px solid var(--border);
+      overflow:visible;}
+    .main{overflow:visible;}
+    /* 3D-страница: полотно ПЕРВЫМ, панель импорта и цветов — под ним. Иначе первое, что
+       видно на узком экране, — список настроек, а модель уходит за нижний край.
+       overflow-y:auto повторён здесь потому, что базовое правило #page-3d.active имеет
+       больший вес (селектор по id), и без этого страница осталась бы с overflow:hidden.
+       Почему полотну именно 62vh, а не 100%: у канваса touch-action:none, то есть страницу
+       он не листает (см. #viz3dCanvas canvas). 62vh + шапка (~48px) + вкладки (~44px)
+       оставляют внизу примерно четверть экрана сайдбара — полосу, с которой палец всегда
+       может пролистать страницу. Упор 520px — чтобы на планшете полотно не растягивалось
+       за разумный кадр. */
+    #page-3d.active{grid-template-rows:auto auto; overflow-y:auto; overflow-x:hidden;}
+    #page-3d .viz3d-main{order:1; min-height:min(62vh, 520px);}
+    #page-3d .viz3d-sidebar{order:2; border-bottom:none; border-top:1px solid var(--border);}
+    .viz3d-canvas-wrap{min-height:240px;}
+    /* Намёк «полосу вкладок можно листать». Порог именно 900px, а не 700px: пять вкладок
+       кеглем 13px с полями 18px занимают ≈624px плюс зазоры 16px и поля полосы 48px — около
+       688px, то есть прокрутка появляется уже в окне ~690px, а в режиме для слабовидящих
+       (кегль 16px) — около 850px. Оба случая накрыты одним порогом, а на мониторе шире 900px
+       правило не действует и полоса выглядит в точности как прежде.
+       position:sticky + right:0 держит плашку у правого края, пока есть что листать, и
+       отпускает её в конец полосы, когда домотано до упора — тогда градиент ложится на пустое
+       поле, а не на последнюю вкладку. 22px — ширина растворения; align-self:stretch тянет
+       плашку на всю высоту полосы, иначе градиент не накрыл бы подчёркивание активной вкладки. */
+    .tab-fade{display:block; position:sticky; right:0; flex:0 0 22px; align-self:stretch;
+      pointer-events:none; background:linear-gradient(to right, transparent, var(--bg-panel) 70%);}
+  }
+
+  @media (max-width:700px){
+    .header{padding:12px 14px; gap:10px;}
+    .brand{gap:11px;}
+    .brand h1{font-size:15px;}
+    .brand .sub{font-size:10px;}
+    .status{font-size:11px;}
+    .tab-nav{padding:0 10px;}
+    .tab-btn{padding:12px 13px; font-size:12.5px;}
+    .panel{padding:14px;}
+    .panel-head{flex-wrap:wrap; gap:4px;}
+    /* Накладные панели 3D: поле от края 10px вместо 16px, поэтому и делёж верхней полосы
+       пересчитывается: 10px поля + половина зазора 10px = 15px, каждой панели 50% − 15px
+       (сумма 2·(50% − 15) + 10 + 10 + 10 = 100% — тождество, как и в базовом правиле).
+       min-width:0 обязателен: базовые 190px больше половины полотна уже при 422px, а
+       min-width в CSS сильнее max-width — деление бы развалилось именно на телефоне.
+       Предел сжатия показаний — самое длинное неразрывное слово: «НЕУСТОЙЧИВАЯ» кеглем
+       12px моно = 12·7,2 ≈ 86px плюс поля 20px и рамка 2px ≈ 108px. Половина полотна
+       становится меньше 108px только при полотне ≤ 246px, то есть уже за 320px экраном. */
+    .viz3d-toolbar{top:10px; left:10px; row-gap:11px; max-width:calc(50% - 15px);}
+    .viz3d-toolbar button{padding:8px 10px;}
+    .viz3d-readout{top:10px; right:10px; min-width:0; padding:8px 10px; font-size:11px;
+      max-width:calc(50% - 15px);}
+    .viz3d-status{font-size:12px;}
+    .part-legend{bottom:10px; left:10px; max-width:calc(100% - 20px);}
+    .part-legend.open .legend-body{max-height:32vh;}
+    /* Подсказка про ЛКМ и колесо мыши бессмысленна там, где мыши нет; на узком экране она
+       вдобавок накрывала бы четверть полотна. Управление касанием интуитивно (один палец —
+       поворот, два — сдвиг и щипок), поэтому текст просто убирается. */
+    .hint-pill{display:none;}
+    .legend{gap:6px;}
+    .legend-item{font-size:11px; padding:4px 9px;}
+    .readouts{grid-template-columns:repeat(auto-fit,minmax(124px,1fr)); gap:8px;}
+    footer{padding:9px 14px; font-size:10.5px;}
+  }
+
+  @media (max-width:640px){
+    /* Модальное окно во весь экран: рамка и скругления на 360px только отнимают место,
+       а прокрутка остаётся у .modal-overlay (overflow-y:auto), то есть длинный конструктор
+       листается целиком, вместе с заголовком. */
+    .modal-overlay{padding:0;}
+    .modal-box{border-radius:0; max-width:none; min-height:100%;}
+    .modal-box h3{font-size:16px;}
+    /* Исключение из правила выше: диалог подтверждения на весь экран разворачивать НЕЛЬЗЯ.
+       В нём три строки текста, и растянутый на 640×900 он выглядит как сбой приложения, а
+       не как вопрос; вдобавок теряется главное свойство — видно, что страница осталась на
+       месте и действие ещё не выполнено. Вес селекторов: .modal-box.confirm-box (два класса)
+       перебивает .modal-box, .modal-overlay.modal-center — .modal-overlay. */
+    .modal-overlay.modal-center{padding:clamp(10px, 4vw, 20px);}
+    .modal-box.confirm-box{border-radius:12px; max-width:460px; min-height:0;}
+    /* 16px — порог, ниже которого iOS Safari при фокусе увеличивает страницу и обратно
+       её масштаб уже не возвращает. Поэтому на телефоне поля крупнее, а не «как на
+       мониторе»: .val-input тоже, иначе правило по классу (вес выше) оставило бы 12,5px
+       и зум срабатывал бы на каждом клике по числу рядом с ползунком. */
+    .modal-box input[type=text], .modal-box input[type=number], .modal-box textarea,
+    .modal-box select, select, .stoich-row input{font-size:16px;}
+    .field label .val-input{font-size:16px; width:84px; padding:4px 6px;}
+    /* Шапка таблицы частиц: подписи колонок при переносе строк отрываются от полей и
+       вводят в заблуждение — на узком экране их роль берут placeholder'ы полей. */
+    .species-row-header{display:none;}
+    .species-row{gap:8px;}
+    .reaction-block-header{flex-wrap:wrap; gap:8px;}
+    /* Ползунок под палец: дорожка остаётся 4px, бегунок 20px вместо 16px.
+       margin-top = (4 − 20)/2 = −8px — иначе бегунок съезжает ниже дорожки. */
+    input[type=range]{height:26px;}
+    input[type=range]::-webkit-slider-thumb{width:20px; height:20px; margin-top:-8px;}
+    input[type=range]::-moz-range-thumb{width:20px; height:20px;}
+    .mini-btn{padding:9px 13px;}
+    .modal-close{padding:9px 14px;}
+    /* Дисплей на телефоне: карточки частиц в одну колонку. Сетка и сама сложилась бы в одну
+       (auto-fill от 150px), но карточка при этом осталась бы шириной 150px в пустом ряду —
+       принудительная одна колонка растягивает её на всю ширину, и длинная подпись частицы
+       перестаёт переноситься по три знака. */
+    .bd-species{grid-template-columns:1fr;}
+    /* Название стадии отпускаем от 40%: на 360px это 130px, в них не встаёт даже «Ионизация». */
+    .bd-eq-name{max-width:100%;}
+    /* Готовый список элементов — на всю ширину под кнопкой: в подписи варианта стоят название
+       элемента и масса, и делить строку с кнопкой ему уже не из чего. */
+    .species-add{gap:10px;}
+    .species-add-pick{flex:1 1 100%;}
+  }
+
+  @media (max-width:480px){
+    .header{padding:10px 12px;}
+    /* Заголовок в 34 знака на 360px укладывается в две строки — это нормально, а вот
+       подзаголовок в третьей строке уже съедает высоту рабочей области, поэтому скрыт. */
+    .brand h1{font-size:13.5px; line-height:1.3;}
+    .brand .sub{display:none;}
+    .tab-nav{padding:0 6px;}
+    .tab-btn{padding:11px 10px; font-size:12px;}
+    .panel{padding:12px; border-radius:10px;}
+    .page-full-inner h2{font-size:19px;}
+    .readouts{grid-template-columns:1fr 1fr; gap:7px;}
+    .viz3d-toolbar button{font-size:10.5px; padding:7px 8px;}
+    /* Строка настройки — подпись слева, переключатель справа. Длинная подпись («Автоопределение
+       слабого устройства») на узком экране перестаёт делить строку с элементом управления:
+       перенос честнее, чем выдавливание переключателя за край карточки. Отдельная причина —
+       единственная жёсткая ширина в разделе: у выбора языка стоит инлайновый min-width, и без
+       переноса он тянул бы строку шире карточки (см. #p_lang в index.html). */
+    .settings-row{flex-wrap:wrap;}
+    footer{font-size:10px; line-height:1.5;}
+  }
+
+  /* Самый узкий кадр: 320…400px. Сюда попадают iPhone SE (320), обычный Android (360),
+     iPhone 12/13/14 (390) и максимально сжатое окно настольного браузера. Правило этого
+     порога: экономить ПОЛЯМИ, а не буквами. Служебные подписи (моношрифт показаний, легенда,
+     вкладки) опускаются на 0,5…1px и остаются в границах читаемости, а текст, в который
+     ВВОДЯТ, не трогается вовсе: поля ввода сохраняют 16px из запроса ≤640px — ниже этого
+     кегля iOS Safari увеличивает страницу при фокусе и масштаб обратно не возвращает.
+     Арифметика самого тяжёлого случая (экран 320px, страница «Симулятор»): у .main на 320px
+     работает нижняя граница clamp, то есть поле 12px, у .panel из запроса ≤480px — тоже 12px,
+     итого 2×12 + 2×12 + рамка 2 = 50px и содержимому оставалось 270px. С полями 10/10
+     обвязка сжимается до 42px, содержимому достаётся 278px — восемь пикселей, которых
+     не хватало числовому полю рядом с ползунком. */
+  @media (max-width:400px){
+    .header{padding:9px 10px; gap:8px;}
+    /* Логотип 28px вместо 34px. Стержни ПЕРЕСЧИТАНЫ, а не подогнаны на глаз: толщина 5px
+       вместо 6px, длина равна стороне площадки (28px), а горизонтальные стержни повёрнуты
+       на 90° вокруг центра, поэтому их смещение = (28 − 5)/2 = 11,5px — ровно так же, как в
+       базовой геометрии (34 − 6)/2 = 14px. После поворота они занимают всю ширину площадки
+       и полосу y = 11,5…16,5px, то есть крест остаётся симметричным. */
+    .quad-icon{width:28px; height:28px;}
+    .rod{width:5px; height:28px;}
+    .rod:nth-child(3), .rod:nth-child(4){left:11.5px;}
+    .brand{gap:9px;}
+    .brand h1{font-size:13px;}
+    /* Зазор точка-подпись, а не кегль: 11px у .status уже задан запросом ≤700px, и повторять
+       его здесь значило бы держать два места правки для одного значения. */
+    .status{gap:7px;}
+    .tab-btn{padding:10px 9px; font-size:11.5px;}
+    .main{padding:10px;}
+    .panel{padding:10px;}
+    .panel-head{margin-bottom:8px;}
+    .sidebar, .viz3d-sidebar{padding:12px; gap:18px;}
+    .readouts{gap:6px;}
+    .readout{padding:8px 9px;}
+    .readout .num{font-size:14px;}
+    .legend{gap:5px;}
+    .legend-item{font-size:10.5px; padding:3px 8px;}
+    /* Накладные панели полотна: поле от края 8px, зазор между панелями 10px, значит каждой
+       50% − (8 + 10/2) = 50% − 13px, и сумма 2·(50% − 13) + 8 + 10 + 8 = 100% — то же самое
+       тождество, что в базовом правиле (21px при поле 16) и в запросе ≤700px (15px при поле
+       10), просто с третьим значением поля. min-width у показаний здесь не пишется: их базовые
+       190px уже сняты запросом ≤700px, а он действует и на этих ширинах.
+       Предел сжатия определяет самое длинное неразрывное слово показаний: «НЕУСТОЙЧИВАЯ» —
+       12 знаков кеглем 11px моношириной 0,6 em, то есть 12·6,6 = 79,2px, плюс поля 2×8 и
+       рамка 2px ≈ 97px. Панель шире половины полотна становится при 0,5·W − 13 < 97, то есть
+       при полотне уже 220px; а полотно на 3D-странице в одноколоночной раскладке равно всей
+       ширине окна (у .viz3d-main полей нет), и на экране 320px это 320px → 147px каждой
+       панели против 97px потребности — запас полуторный. */
+    .viz3d-toolbar{top:8px; left:8px; column-gap:5px; row-gap:10px; max-width:calc(50% - 13px);}
+    .viz3d-toolbar button{padding:6px 7px; font-size:10px;}
+    .viz3d-readout{top:8px; right:8px; padding:6px 8px; font-size:10px;
+      max-width:calc(50% - 13px);}
+    .viz3d-status{font-size:11px;}
+    .part-legend{bottom:8px; left:8px; max-width:calc(100% - 16px);}
+    .part-legend .legend-toggle{padding:6px 10px;}
+    /* Тост во всю ширину. На 320px базовый предел min(380px, 100vw − 32px) даёт 288px, то есть
+       и так почти всю ширину, но прижатую вправо: симметричные поля 10px выглядят намеренными,
+       а не съехавшими. width:auto обязателен — иначе пара left+right вместе с width от базового
+       правила переопределена, и right просто игнорируется (для fixed побеждают left и width). */
+    .toast-container{left:10px; right:10px; bottom:10px; width:auto; max-width:none; align-items:stretch;}
+    .toast{padding:10px 11px; font-size:12px;}
+    .page-full-inner h2{font-size:18px;}
+    .settings-card{padding:14px;}
+    .settings-card-head{gap:10px;}
+    .settings-icon{width:32px; height:32px;}
+    .field label .val-input{width:76px;}
+    footer{padding:8px 10px;}
+    /* Дисплей на 320px. Карточка частицы теряет внутренние отступы, но не строки: на этой
+       ширине важнее увидеть все четыре факта о частице (заряд, m/z, масса, формула), чем
+       сохранить воздух вокруг них. */
+    .build-display{padding:11px 12px; gap:8px;}
+    .bd-card{padding:7px 8px;}
+    .bd-eq, .bd-issue, .bd-none{padding:6px 8px;}
+  }
+
+  /* Устройство без наведения (телефон, планшет, интерактивная панель). Отделено от порогов
+     по ширине специально: планшет 1024px в горизонтальной ориентации проходит все запросы
+     max-width, но мыши на нём нет — а на узком окне настольного браузера мышь есть.
+     Тап-цели задаются через min-height, а не padding: иначе это правило (оно ниже всех в
+     файле, то есть применяется последним) отменяло бы горизонтальное поджатие кнопок из
+     запросов по ширине. По вертикали палец получает своё, по горизонтали — экран. */
+  @media (hover:none){
+    .hint-pill{display:none;}
+    .tab-btn{min-height:44px;}
+    .viz3d-toolbar button{min-height:32px;}
+    .viz3d-bgmenu button{min-height:34px;}
+    .mini-btn{min-height:34px;}
+    /* Кнопки вывода («CSV», «PNG», «Отчёт») — самые мелкие в интерфейсе: поле 4px и кегль 11px
+       дают площадку около 24px по высоте, вдвое меньше рекомендованных 44px. Поднимать до 44
+       нельзя — они стоят в один ряд с заголовком панели и растянули бы её шапку; 32px это
+       компромисс: палец попадает, шапка не растёт. */
+    .export-btn{min-height:32px;}
+    .part-legend .legend-toggle{min-height:34px;}
+    .desc-toggle{min-height:32px;}
+    .desc-more{padding:4px 0;}
+    /* Переключатель темы — крупный, потому что промах здесь перекрашивает всё приложение
+       и его приходится возвращать обратно. */
+    .theme-seg{min-height:40px;}
+    /* Окна: «Закрыть» у конструктора и обе кнопки диалога подтверждения. 38px вместо 34:
+       у необратимого действия («Удалить») промах стоит дороже промаха по обычной кнопке.
+       Кнопке отказа тот же размер задавать не нужно — .confirm-actions это flex со stretch
+       по умолчанию, и .mini-btn в одном ряду с .confirm-ok вытягивается до его высоты сам. */
+    .modal-close{min-height:38px;}
+    .confirm-ok{min-height:38px;}
+    /* :hover-состояния на тач-устройствах «залипают» после нажатия до следующего касания
+       в другом месте — сдвиг кнопки при этом выглядит как незакрытая анимация. */
+    .run-btn:hover{transform:none;}
+    .mini-btn:hover{box-shadow:none;}
+    /* Карточка частицы на дисплее не нажимается — подъём по наведению у неё чисто декоративный.
+       На тач-устройстве :hover «залипает» после касания до следующего тапа в другом месте, и
+       приподнятая карточка выглядит как незакрытая анимация, а не как отзыв на действие. */
+    .bd-card:hover{transform:none; box-shadow:none; border-color:var(--border);}
+  }
+
+/* Инженерная диагностика: отдельная карточка, общая палитра темы. */
+.inlet-engineering{margin:18px 0;min-width:0;}
+.inlet-engineering>summary,.inlet-assessment>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;color:var(--text-primary);font-weight:600;line-height:1.45;}
+.inlet-engineering>summary::-webkit-details-marker,.inlet-assessment>summary::-webkit-details-marker{display:none;}
+.inlet-engineering>summary::after,.inlet-assessment>summary::after{content:'';margin-left:auto;width:7px;height:7px;border-right:2px solid var(--amber);border-bottom:2px solid var(--amber);transform:rotate(45deg);flex-shrink:0;}
+.inlet-engineering[open]>summary::after,.inlet-assessment[open]>summary::after{transform:rotate(225deg);}
+.inlet-summary-note{font-size:11px;color:var(--text-dim);font-weight:400;}
+.inlet-body{padding-top:14px;min-width:0;}
+.inlet-body .inlet-note{font-size:12px;line-height:1.5;color:var(--text-dim);margin:6px 0 12px;}
+.inlet-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
+.inlet-fields .field{margin:0;min-width:0;}
+.inlet-fields label{display:block;font-size:12px;margin-bottom:6px;color:var(--text-dim);overflow-wrap:anywhere;}
+.inlet-fields input,.inlet-fields select{width:100%;min-width:0;box-sizing:border-box;background:var(--bg-panel);color:var(--text-primary);border:1px solid var(--border);border-radius:7px;padding:9px 10px;font:inherit;font-size:13px;}
+.inlet-fields input:focus-visible,.inlet-fields select:focus-visible{outline:2px solid var(--amber);outline-offset:2px;}
+.inlet-apply{display:flex;align-items:flex-start;gap:9px;margin-top:16px;font-size:12px;color:var(--text-primary);}
+.inlet-apply input{accent-color:var(--amber);margin-top:2px;flex-shrink:0;}
+.inlet-assessment{padding:12px;border:1px solid var(--border);border-radius:8px;margin:12px 0;background:var(--bg-panel);min-width:0;}
+.inlet-assessment>summary{font-size:12px;}
+.inlet-estimate{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px;}
+.inlet-estimate div{min-width:0;display:flex;flex-direction:column;gap:4px;}
+.inlet-estimate span{font-size:11px;color:var(--text-dim);}
+.inlet-estimate strong{font-size:12px;font-weight:500;color:var(--text-primary);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+.inlet-estimate-status{grid-column:1/-1;margin:0!important;font-size:12px!important;color:var(--green)!important;}
+.inlet-estimate-status[data-warning="true"]{color:var(--red)!important;}
+.inlet-actions{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0;}
+.inlet-actions button{max-width:100%;white-space:normal;line-height:1.4;}
+.inlet-status{font-size:12px;color:var(--text-dim);line-height:1.5;overflow-wrap:anywhere;padding:8px 10px;background:var(--bg-panel);border-left:3px solid var(--border-strong);border-radius:4px;}
+.inlet-status[data-phase="READY"],.inlet-status[data-phase="RUNNING"]{border-left-color:var(--green);color:var(--text-primary);}
+.inlet-status[data-phase="FAULT"]{border-left-color:var(--red);color:var(--text-primary);}
+.inlet-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0;}
+.inlet-values div{min-width:0;}
+.inlet-values dt{color:var(--text-dim);font-size:11px;margin-bottom:4px;}
+.inlet-values dd{margin:0;font-size:12px;color:var(--text-primary);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+.inlet-legend{display:flex;gap:18px;font-size:11px;margin-top:14px;}
+.inlet-legend-block{color:var(--amber);}.inlet-legend-line{color:var(--cyan);}
+.inlet-temp-chart{height:210px;}.inlet-pressure-chart{height:170px;}
+@media(max-width:600px){.inlet-fields,.inlet-values{grid-template-columns:repeat(2,minmax(0,1fr));}.inlet-summary-note{display:none;}}
+@media(max-width:380px){.inlet-fields{grid-template-columns:1fr;}}
+
+.evidence-note{margin-top:8px;padding-top:6px;border-top:1px solid var(--border);color:var(--text-dim);font-size:11px;line-height:1.5;}
+#networkResult:empty{display:none;}
+
+.inlet-heading{display:inline-flex;align-items:center;gap:10px;min-width:0;}
+.inlet-help{width:18px;height:18px;min-width:18px;border:1px solid var(--border-strong);border-radius:50%;display:grid;place-items:center;padding:0;background:transparent;color:var(--text-primary);font:600 12px/1 Arial,sans-serif;cursor:pointer;transform:translateY(-2px);}
+.inlet-help:hover,.inlet-help:focus-visible{border-color:var(--amber);color:var(--amber);outline:2px solid var(--border);outline-offset:2px;}
+.inlet-help-dialog{background:var(--bg-panel);color:var(--text-primary);border:1px solid var(--border-strong);border-radius:12px;padding:24px;max-width:500px;width:calc(100% - 32px);box-sizing:border-box;}
+.inlet-help-dialog::backdrop{background:rgba(0,0,0,.6);}
+.inlet-help-dialog h3{margin-top:0;font-size:17px;}
+.inlet-help-dialog p{font-size:13px;line-height:1.6;}
+.scientific-log{font-family:Arial,sans-serif;white-space:normal;line-height:1.6;}
+.scientific-log section+section{margin-top:20px;padding-top:12px;border-top:1px solid var(--border);}
+.scientific-log h4{font-size:13px;color:var(--amber);margin:0 0 8px;}
+.scientific-log p{margin:4px 0;}
+.scientific-log strong{font-weight:500;color:var(--text-primary);}
+.log-table-scroll{overflow-x:auto;max-width:100%;}
+.scientific-log table{border-collapse:collapse;width:100%;font-size:12px;}
+.scientific-log th,.scientific-log td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--border);white-space:nowrap;}
+.scientific-log th{font-weight:500;color:var(--text-primary);}
+
+.inlet-live-title{font-size:12px;font-weight:500;color:var(--text-primary);margin:12px 0 6px;}
+#networkLive:empty{display:none;}
+.scientific-log{white-space:normal !important;}
+
+#inletHelpClose{color:var(--red);border-color:var(--red);background:rgba(var(--red-rgb),.08);}
+.analytical-card{margin:16px 0;background:var(--bg-panel);}
+.analytical-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;padding:12px 0;border-bottom:1px solid var(--border);font-size:13px;}
+.analytical-row strong{font-weight:500;overflow-wrap:anywhere;}
+.analytical-row span{color:var(--text-dim);}
+.analytical-row span[data-status="FAIL"],.analytical-row span[data-status="INVALID"]{color:var(--red);}
+.analytical-row p{grid-column:1/-1;margin:0;color:var(--text-dim);overflow-wrap:anywhere;}
+#analyticalResults>.inlet-note{overflow-wrap:anywhere;}
+@media(max-width:600px){.analytical-row{grid-template-columns:minmax(0,1fr);}.analytical-row p{grid-column:1;}}
+
+/* Этап 6: настройка вместо панели разработчика. */
+.inlet-title-group{display:flex;align-items:center;gap:12px;min-width:0;flex:1;}
+
+
+.inlet-heading{display:flex;flex-wrap:wrap;gap:8px;}
+.inlet-master{display:inline-flex;position:relative;flex-shrink:0;margin-left:12px;cursor:pointer;}
+.inlet-master input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer;}
+.inlet-switch-track{width:38px;height:22px;border-radius:20px;background:var(--border-strong);transition:background .18s;pointer-events:none;}
+.inlet-switch-track::after{content:'';display:block;width:16px;height:16px;background:var(--text-primary);border-radius:50%;margin:3px;transition:transform .18s;}
+.inlet-master input:checked+.inlet-switch-track{background:var(--amber);}
+.inlet-master input:checked+.inlet-switch-track::after{transform:translateX(16px);background:var(--on-accent);}
+.inlet-master input:focus-visible+.inlet-switch-track{outline:2px solid var(--amber);outline-offset:3px;}
+#inletControls{padding:0;margin:0;border:0;min-width:0;}
+.inlet-stepper{display:grid;grid-template-columns:32px minmax(0,1fr) 32px;gap:5px;}
+.inlet-stepper button{border:1px solid var(--border);border-radius:6px;color:var(--text-primary);background:var(--bg-panel-raised);font-size:17px;cursor:pointer;}
+.inlet-stepper button:hover{border-color:var(--amber);color:var(--amber);}
+.inlet-stepper input{appearance:textfield;text-align:center;}
+.inlet-stepper input::-webkit-inner-spin-button{appearance:none;}
+.inlet-fields input[type=range]{width:100%;padding:0;margin:10px 0 0;height:18px;accent-color:var(--amber);border:0;cursor:pointer;}
+.inlet-fields input[type=number]:invalid{border-color:var(--red);}
+.inlet-input-error{color:var(--red);font-size:12px;margin:8px 0;}
+.inlet-input-error:empty{display:none;}
+.inlet-primary{border-color:var(--amber)!important;color:var(--amber)!important;}
+.inlet-actions button:disabled{opacity:.4;cursor:not-allowed;}
+#inletHelpClose:hover,#inletHelpClose:focus-visible{background:var(--red);color:var(--on-accent);box-shadow:0 2px 10px rgba(var(--red-rgb),.3);transform:translateY(-1px);}
+#inletHelpClose:active{transform:translateY(0);}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+[hidden]{display:none!important;}
+@media(max-width:600px){.inlet-engineering>summary{gap:8px;}.inlet-title-group{gap:8px;}.inlet-master{margin-left:4px;}}
+
+.inlet-adjust label{min-height:30px;}
+@media(max-width:600px){#inletAdvanced .inlet-fields{grid-template-columns:1fr;}}
+
+.measurement-section,.measurement-meta{margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:9px;background:var(--bg-panel);min-width:0;}
+.measurement-section>summary,.measurement-meta>summary{font-weight:600;cursor:pointer;color:var(--text-primary);padding:5px 0;}
+.measurement-scroll{overflow-x:auto;max-width:100%;margin:10px 0;}
+.measurement-table{border-collapse:collapse;width:100%;font-size:12px;}
+.measurement-table th,.measurement-table td{padding:6px;border-bottom:1px solid var(--border);text-align:left;color:var(--text-primary);}
+.measurement-table input{width:100%;min-width:78px;background:var(--bg-panel-raised);color:var(--text-primary);border:1px solid var(--border);border-radius:5px;padding:8px;font-size:13px;}
+.measurement-table input:focus{outline:2px solid var(--amber);outline-offset:1px;}
+.measurement-table input[aria-invalid=true]{border-color:var(--red);background:rgba(var(--red-rgb),.08);}
+.measurement-feedback{font-weight:600;font-size:12px;color:var(--text-primary);margin:10px 0;}
+.measurement-feedback[data-status=FAIL],.measurement-feedback[data-status=INVALID]{color:var(--red);}
+.measurement-feedback[data-status=PASS]{color:var(--green);}
+.measurement-meta-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0;}
+.measurement-meta-fields label{font-size:12px;color:var(--text-dim);min-width:0;}
+.measurement-meta-fields input,.measurement-meta-fields select{display:block;width:100%;margin-top:6px;padding:8px;background:var(--bg-panel-raised);color:var(--text-primary);border:1px solid var(--border);border-radius:5px;min-width:0;}
+@media(max-width:600px){.measurement-meta-fields{grid-template-columns:1fr;}.measurement-table input{font-size:16px;}.measurement-table .mini-btn{font-size:11px;padding:7px;}}
+
+/* Единый переключатель инженерных поднастроек. */
+.inlet-card-head{align-items:center;justify-content:space-between;min-height:38px;gap:12px;}
+
+
+.inlet-master.switch{width:42px;height:24px;margin-left:auto;}.inlet-master.switch input{inset:0;width:100%;height:100%;margin:0;cursor:pointer;}
+.inlet-master.switch input:focus-visible+.track{outline:2px solid var(--amber);outline-offset:3px;}
+.inlet-engineering{font-size:12.5px;gap:0;}.inlet-engineering .inlet-assessment>summary,.inlet-engineering .measurement-section>summary,.inlet-engineering .measurement-meta>summary{font-size:14px;font-weight:600;}
+.inlet-engineering .inlet-note,.inlet-engineering .measurement-meta-fields label{font-size:12px;}.inlet-engineering label{font-size:12.5px;}
+.inlet-engineering .measurement-table input{text-align:center;}.inlet-engineering .mini-btn{font-size:12px;}
+.inlet-engineering::after,.inlet-card-head::after{content:none!important;}
+
+.inlet-title-group{flex:1;min-width:0;}.inlet-heading{min-width:0;}.inlet-card-head .inlet-master{flex-shrink:0;}
+.inlet-master.switch .track{pointer-events:none;}
+
+.inlet-engineering .measurement-table input,.inlet-engineering [data-curve-col]{text-align:right;}
+.inlet-legend{justify-content:flex-end;margin:3px 0 16px;font-size:12px;}.analytical-chart{height:245px;}
+
+#inletHelpClose:hover{filter:brightness(1.12);transform:translateY(-1px);}
+
+.inlet-card-head{align-items:center;}.inlet-title-group{display:flex;align-items:center;gap:12px;}.inlet-heading{font-size:15px!important;font-weight:600;line-height:1.4;color:var(--amber);margin:0;}.inlet-heading .inlet-help{font-size:12px;}
+
+/* Inlet modules: compact controls, existing application palette. */
+.module-tabs{display:flex;gap:8px;margin:8px 0 12px}.module-tabs .mini-btn{flex:1;min-height:40px}.module-tabs [aria-pressed="true"]{border-color:var(--amber);color:var(--amber);background:rgba(220,160,60,.10)}.inlet-module-picker>.mini-btn{width:100%;margin:4px 0;min-height:40px}.inlet-module-picker .group-desc{line-height:1.5;margin:10px 0}.bc-mode-select{display:grid;gap:8px;margin-bottom:16px}.bc-mode-select select,.inlet-module-picker select{width:100%;min-height:40px;background:var(--bg-panel);color:var(--text-primary);border:1px solid var(--border);padding:8px;border-radius:6px}[data-only-inlet][hidden]{display:none!important}#bcEngineering input{max-width:100%;width:100%;font:inherit;text-align:right;background:var(--bg-panel);color:var(--text-primary);border:1px solid var(--border);border-radius:6px;padding:10px}#sampleRouting[data-blocked="true"],#bcAssessment[data-valid="false"],#bcEngineering input[aria-invalid="true"]{color:var(--red)}
+#bcEngineering input[aria-invalid="true"]{border-color:var(--red)}
+
+.bc-cycle-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.bc-cycle-actions button{min-height:40px;white-space:normal;line-height:1.3}.inlet-module-picker .group-desc{margin:12px 0!important;min-height:0!important}.inlet-module-picker{padding-bottom:14px!important}.evidence-note{margin-top:8px;line-height:1.5;color:var(--text-dim)}
+
+.module-tabs .mini-btn:not(.bc-active){border-color:var(--border)!important;color:var(--text-dim)!important;box-shadow:none!important}.module-tabs .mini-btn.bc-active{border-color:var(--amber)!important;color:var(--amber)!important}
+/* 1.44: модуль, не применимый к выбранной реакции, — бледный, штриховая рамка, курсор «запрещено»; если не применим ни один — подпись модуля выделена */
+.module-tabs .mini-btn.inlet-unavailable{opacity:.42;border-style:dashed!important;cursor:not-allowed}.module-tabs .mini-btn.inlet-unavailable:hover{opacity:.6}.module-tabs .mini-btn:disabled{cursor:not-allowed}
+.inlet-module-picker.inlet-none #bcModeCaption{border-left:3px solid var(--amber);padding-left:8px;color:var(--text)}
+
+/* 1.24: visible cycle controls and explicit inspection actions. */
+.bc-cycle-actions{margin:12px 0}.bc-cycle-actions #bcStart{grid-column:1/-1}.bc-cycle-actions button{min-height:46px}#bcStart{border-color:var(--amber);color:var(--amber);font-weight:650;background:rgba(220,160,60,.12)}.bc-inspect-actions{display:grid;gap:8px;margin:12px 0}.bc-inspect-actions button{min-height:42px;white-space:normal}.bc-cycle-actions button:disabled{opacity:.45;cursor:not-allowed}
+
+.detector-opacity-readout{color:var(--text-primary);font-variant-numeric:tabular-nums;}
+
+/* 1.43: сообщение о потере графического контекста WebGL поверх окна 3D */
+.viz3d-context-lost{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(10,14,20,.78);padding:16px;}
+.viz3d-context-lost-box{max-width:420px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;padding:16px 18px;border-radius:12px;background:var(--bg-panel);border:1px solid var(--border);color:var(--text);font-size:13px;line-height:1.45;box-shadow:0 12px 40px rgba(0,0,0,.35);}
+.viz3d-context-lost-box b{font-size:14px;}
+
+/* Пульт 1.45. Читаемая кириллица, единое состояние кнопок, отдельная
+   полоса показаний там, где узкая панель закрывала бы прибор. */
+:root{--text-dim:#a2b2c3;--border:#2c3947;--border-strong:#506275}
+html[data-theme="light"]{--text-dim:#43566a;--border:#cdd6df;--border-strong:#8494a4}
+.header{padding-block:12px}
+.brand .sub{color:var(--amber);letter-spacing:.08em;font-weight:700}
+.brand .quad-icon{width:34px;height:34px;border:2px solid var(--amber);border-radius:50%;transform:rotate(-12deg)}
+.brand .quad-icon .rod{height:8px;width:8px;box-shadow:none;animation:none;transform:none;border-radius:50%;background:var(--amber)}
+.quad-icon .rod:nth-child(1){top:2px;left:11px}
+.quad-icon .rod:nth-child(2){top:11px;left:20px}
+.quad-icon .rod:nth-child(3){top:20px;left:11px}
+.quad-icon .rod:nth-child(4){top:11px;left:2px}
+.tab-btn{font-size:14px;font-weight:600;padding:12px 16px}
+.group-title,.panel-head h2{font-size:15px;letter-spacing:0;text-transform:none;font-weight:700}
+.panel-head h2{color:var(--text-primary)}
+.group-desc,.field label,.toggle-row label,.settings-row-sub,.settings-card-desc,.viz3d-tooltip .d{font-size:13px}
+.mini-btn,.hint-pill .hint-toggle{font-size:13px}
+select,.field input,.field .val{font-variant-numeric:tabular-nums}
+.select-wrap select,.inlet-module-picker select{min-height:40px;font-weight:600;font-size:14px}
+.inlet-module-picker{gap:10px;padding-bottom:0!important}
+.inlet-module-picker>.group-desc{margin:1px 0!important}
+.inlet-module-picker label{font-size:13px;font-weight:600;color:var(--text-primary)}
+.inlet-module-picker label select{margin-top:5px}
+.inlet-module-picker .module-tabs,.inlet-module-picker .bc-cycle-actions{margin:0}
+.module-tabs .mini-btn{font-size:15px}
+.module-tabs .mini-btn.inlet-unavailable{opacity:.75}
+.inlet-module-picker .bc-cycle-actions button{min-height:40px}
+.inlet-module-picker .bc-cycle-actions #bcStart:not(:disabled){color:var(--on-accent);background:var(--amber)}
+.inlet-module-picker .bc-cycle-actions #bcStart:not(:disabled):hover{filter:brightness(1.09)}
+.bc-cycle-actions button:disabled{opacity:.64}
+.viz3d-toolbar{gap:6px;max-width:calc(100% - 365px);isolation:isolate}
+.viz3d-toolbar button,.hint-pill .hint-toggle{font-size:13px;min-height:35px;font-weight:650;background:var(--overlay-bg);color:var(--text-primary);padding:7px 11px}
+.viz3d-toolbar button.active{background:var(--bg-panel);color:var(--amber);border-color:var(--amber)}
+.viz3d-toolbar button:focus-visible{outline:3px solid var(--amber);outline-offset:1px}
+.viz3d-bgmenu{min-width:195px}
+.viz3d-bgmenu button{background:transparent}
+.viz3d-bgmenu button.sel{color:var(--amber)}
+.viz3d-readout{font:500 13px/1.55 'Manrope','Segoe UI',sans-serif;font-variant-numeric:tabular-nums;background:var(--overlay-bg);
+  min-width:0;max-width:min(325px,42%);display:flex;flex-wrap:wrap;column-gap:14px;padding:9px 13px}
+.viz3d-readout>div:nth-child(n+5){flex-basis:100%;margin-top:0!important}
+.viz3d-status{font:inherit;font-weight:700}
+.viz3d-tooltip .t{font-size:14px}
+.viz3d-tooltip{max-width:min(288px,calc(100% - 20px));overflow:hidden;max-height:calc(100% - 16px)}
+#viz3dCanvas{min-width:0;min-height:0;overflow:hidden}
+#viz3dCanvas canvas{max-width:100%;max-height:100%}
+.viz3d-bgpick .chev{margin-left:5px}
+@media(max-width:1160px) and (min-width:901px){
+  .viz3d-toolbar{max-width:53%;top:10px;left:10px}
+  .viz3d-toolbar button{padding:6px 8px}
+  .viz3d-readout{top:10px;right:10px;padding:8px 10px}
+}
+@media(max-width:900px){
+  .header{padding:8px 12px}
+  .brand{gap:9px}
+  .brand h1{font-size:clamp(12px,2.6vw,15px);letter-spacing:0;white-space:normal}
+  .brand .quad-icon{scale:.83}
+  .tab-nav{padding-inline:6px;gap:0}
+  .tab-btn{padding:11px 10px;font-size:13px}
+  #page-3d .viz3d-main{height:clamp(420px,62dvh,615px);min-height:0}
+  .viz3d-canvas-wrap{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}
+  .viz3d-toolbar,.viz3d-readout{position:relative;inset:auto;border:0;border-radius:0;max-width:none;width:100%;background:var(--bg-panel)}
+  .viz3d-toolbar{grid-row:1;padding:7px 9px;gap:5px;border-bottom:1px solid var(--border)}
+  .viz3d-toolbar button{font-size:12px;min-height:35px;padding:6px 9px}
+  #viz3dCanvas{grid-row:2}
+  .viz3d-readout{grid-row:3;font-size:12px;line-height:1.44;padding:7px 12px;border-top:1px solid var(--border);column-gap:12px}
+  .viz3d-status{font-size:inherit}
+  #page-3d .viz3d-sidebar{padding-top:14px}
+  .viz3d-bgmenu{min-width:181px}
+  .hint-pill{display:none}
+}
+@media(max-width:540px){
+  .viz3d-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .viz3d-toolbar button{min-width:0;font-size:12px;padding:6px 3px}
+  .viz3d-bgpick>button{width:100%}
+  .viz3d-bgmenu{right:0;left:auto}
+  .viz3d-bgmenu button{padding:7px}
+  .brand h1{font-size:13px}
+  .status{font-size:11px;gap:6px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition-duration:0s!important;animation-duration:.001ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
+}
+
+
+.inlet-module-picker label .select-wrap{display:block;margin-top:5px}
+.inlet-module-picker label .select-wrap select{margin-top:0}
+.inlet-module-picker select{padding-right:31px}
+.switch input:focus-visible+.track{outline:2px solid var(--amber);outline-offset:3px}
+label.settings-row-label,.color-field input,.toggle-row label{cursor:pointer}
+.page-full:focus-visible{outline-offset:-3px}
+
+/* Внутренняя ширина холста при смене ориентации не должна растягивать родителя. */
+.app{grid-template-columns:minmax(0,1fr)}
+#page-sim .main,#page-sim .sidebar,#page-sim .panel,.chart-wrap{min-width:0}
+.chart-wrap canvas{max-width:100%}
+#builderOverlay .modal-row>div>label[for]{font-size:12px!important}
+#builderOverlay :focus-visible{scroll-margin-block:16px}
+@media(max-width:900px){
+  #page-sim.active{grid-template-columns:minmax(0,1fr)}
+  #page-sim .panel-head,#page-sim .panel-head>div{display:flex;flex-wrap:wrap;gap:6px 9px;align-items:center}
+  #page-sim .panel-head .hint{margin-left:0!important;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+  #page-sim .panel-head h2{min-width:0;overflow-wrap:anywhere}
+  #page-sim .sidebar,#page-sim .main{width:100%}
+}
+
+.scene-message{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:20px;margin:auto;width:min(100%,480px);height:100%;padding:28px 18px;text-align:center;
+  color:var(--text-primary);line-height:1.6;font-size:15px}
+.scene-message.preparing::before{content:"";width:34px;aspect-ratio:1;border:3px solid var(--border-strong);
+  border-top-color:var(--amber);border-radius:50%;animation:qxSceneSpin 1s linear infinite}
+@keyframes qxSceneSpin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.scene-message.preparing::before{animation:none}}
+
+/* Осмотр изолированного узла прибора */
+#wiringOptions[hidden],#wiringOptions .toggle-row[hidden]{display:none}
+.wiring-inspection{min-width:0;margin:8px 0 10px}
+.wiring-inspection .select-wrap,.wiring-inspection select{width:100%;max-width:100%;min-width:0}
+#wiringOptions{margin:8px 0 4px;padding:3px 0 3px 11px;border-left:2px solid var(--amber)}
+#wiringOptions .group-desc{margin:5px 0;line-height:1.5}
+#wiringOptions .toggle-row{align-items:flex-start}
+#wiringOptions .toggle-row label{white-space:normal}
+#page-3d.wiring-mode .viz3d-readout{display:none}
+/* В режиме осмотра блок параметров сверху скрыт. Доступна вся строка. */
+@media (min-width:901px) and (min-height:561px){
+  #page-3d.wiring-mode .viz3d-toolbar{max-width:calc(100% - 32px)}
+}
+#wiringTitle{position:absolute;z-index:4;left:16px;bottom:14px;padding:9px 13px 9px 15px;border-radius:4px;box-shadow:inset 3px 0 0 #ffb64b;background:rgba(14,21,30,.9);color:#eef5fc;max-width:calc(100% - 172px);font-size:14px;line-height:1.4;font-weight:600;font-family:inherit;cursor:pointer;border:0;text-align:left;gap:10px;align-items:center;pointer-events:auto}
+#wiringTitle:not([hidden]){display:flex}
+#wiringTitle[hidden]{display:none}
+#wiringTitle:hover{background:#263745}
+#wiringTitle:focus-visible{outline:2px solid #ffb64b;outline-offset:2px}
+#wiringTitle [aria-hidden]{font-size:20px;line-height:1;color:#ffbd61}
+@media(max-width:760px){#wiringTitle{bottom:9px;left:9px;font-size:12px;padding:6px 10px;max-width:calc(100% - 132px)}}
+
+/* На узком экране режим осмотра удерживает рядом вид детали, выбор узла и фильтр.
+   На низком экране альбомной ориентации прокручивается только панель параметров. */
+@media (max-width:900px), (max-height:560px) and (orientation:landscape){
+  #page-3d.wiring-mode{overflow-anchor:none}
+  #page-3d.wiring-mode .viz3d-main{height:clamp(252px,calc(100dvh - 364px),560px)}
+  #page-3d.wiring-mode .inspection-controls{order:-1}
+  #page-3d.wiring-mode .viz3d-sidebar{padding-top:9px}
+  #page-3d .viz3d-sidebar select{text-overflow:ellipsis}
+  #page-3d.wiring-mode #wiringOptions:not([hidden]){display:flex;flex-direction:column}
+  #page-3d.wiring-mode #wiringOptions .toggle-row{order:-1}
+  #wiringTitle:not([hidden]){position:relative;inset:auto;grid-row:3;justify-content:space-between;
+    max-width:none;width:100%;border-radius:0;padding:8px 13px;font-size:13px;min-height:40px}
+}
+@media (min-width:550px) and (max-height:560px) and (orientation:landscape){
+  #page-3d.active{grid-template-columns:clamp(228px,34vw,300px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);overflow:hidden}
+  #page-3d.active .viz3d-sidebar{order:1;overflow-y:auto;min-width:0;border-top:none;border-right:1px solid var(--border);padding:10px 12px}
+  #page-3d.active .viz3d-main{order:2;height:auto}
+  #page-3d.active .viz3d-canvas-wrap{min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}
+  #page-3d.active :is(.viz3d-readout,.viz3d-toolbar){position:relative;inset:auto;max-width:none;width:100%;border-radius:0;background:var(--bg-panel)}
+  #page-3d.active .hint-pill{display:none}
+  #page-3d.active #viz3dCanvas{grid-row:2}
+  #page-3d.active .viz3d-toolbar{grid-row:1;gap:4px;padding:4px 5px}
+  #page-3d.active .viz3d-toolbar button{min-height:34px;padding:4px 7px}
+  #page-3d.active .viz3d-readout{grid-row:3;flex-wrap:wrap;overflow:auto;gap:1px 11px;padding:5px 8px;font-size:12px;line-height:1.35;max-height:70px}
+  #page-3d.active .viz3d-readout>div{flex:0 1 auto;min-width:0}
+  #page-3d.active .viz3d-bgmenu{left:auto;right:0;max-height:max(100px,calc(100dvh - 188px));overflow-y:auto}
+}
+@media (min-width:550px) and (max-width:750px) and (max-height:560px) and (orientation:landscape){
+  #page-3d.active .viz3d-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #page-3d.active .viz3d-toolbar button{padding-inline:2px}
+  #page-3d.active .viz3d-bgpick>button{width:100%}
+}
+@media (min-width:550px) and (max-height:450px) and (orientation:landscape){
+  .app:has(#page-3d.active){grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr)}
+  .app:has(#page-3d.active) .header{grid-area:1/2;padding:3px 10px}
+  .app:has(#page-3d.active) .tab-nav{grid-area:1/1}
+  .app:has(#page-3d.active) .tab-btn{padding:8px 9px}
+  .app:has(#page-3d.active) :is(footer,.brand){display:none}
+  #page-3d.active{grid-row:2;grid-column:1/-1}
+}
+.viz3d-tooltip .connection-route{font-weight:600;overflow-wrap:anywhere}
+.viz3d-tooltip .connection-length{margin-top:6px;border-top:1px solid var(--border);padding-top:6px;font-size:12px;color:var(--text-dim);font-variant-numeric:tabular-nums}
+@media(max-height:560px){
+  .viz3d-tooltip:has(.connection-route){padding:6px 9px}
+  .viz3d-tooltip .connection-length{margin-top:3px;padding-top:3px}
+}
+
+/* Сечение квадруполя и шкала выбирают одну точку исходного расчёта.
+   Лента занимает своё место под холстом и не закрывает вход и выход. */
+#flightMeter[hidden]{display:none}
+#flightMeter{display:flex;flex:none;align-items:center;justify-content:center;gap:clamp(14px,2.5vw,38px);
+  border-top:1px solid var(--border);background:var(--bg-panel);padding:10px 22px}
+#flightXY{display:block;width:132px;aspect-ratio:1;border-radius:6px;flex:none;background:#131d27}
+.flight-values{flex:auto;max-width:710px;min-width:0;font-variant-numeric:tabular-nums}
+.flight-mode-title,.flight-track{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.flight-mode-title{font-size:14px;line-height:1.4}
+#flightOutcome{color:var(--amber);font-size:13px;font-weight:650;text-align:right}
+.flight-fields{display:grid;grid-template-columns:repeat(3,1fr);padding:9px 0 7px;line-height:1.45}
+.flight-fields div+div{padding-left:clamp(8px,2vw,30px);border-left:1px solid var(--border)}
+.flight-fields span,.flight-fields b{display:block;white-space:nowrap}
+.flight-fields span{font-size:12px;color:var(--text-dim)}
+.flight-fields b{font-size:16px;font-weight:650}
+#flightStep{flex:1;min-width:30px;cursor:pointer;min-height:32px;margin:0}
+#flightPlay{display:grid;place-items:center;border:1px solid var(--border);border-radius:6px;color:var(--amber);width:40px;height:34px;
+  background:var(--bg-panel);flex:none;cursor:pointer}
+#flightPlay:hover{border-color:var(--amber)}
+#flightPlay:focus-visible,#flightStep:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+#flightMeter :disabled{opacity:.58;cursor:default}
+@media(max-width:900px){
+  #page-3d.wiring-mode.flight-mode .viz3d-main{height:clamp(370px,calc(100dvh - 260px),670px)}
+}
+@media(max-width:1090px),(max-height:720px){
+  #flightMeter{padding:8px 12px;gap:13px}
+  #flightXY{width:105px}
+  .flight-mode-title,#flightOutcome{font-size:12px}
+  .flight-fields{padding:5px 0}
+  .flight-fields b{font-size:14px}
+  .flight-fields span{font-size:11px}
+}
+@media(max-width:530px),(max-height:485px){
+  #flightMeter{padding:5px 9px;gap:9px}
+  #flightXY{width:88px}
+  .flight-fields{padding:4px 0;grid-template-columns:1.1fr 1.1fr 1fr;line-height:1.34}
+  .flight-fields div+div{border:0;padding-left:1px}
+  .flight-mode-title{gap:4px}
+  .flight-mode-title,#flightOutcome,.flight-fields span{font-size:11px}
+  .flight-fields b{font-size:12px}
+  #flightPlay{width:34px;height:32px}
+}
+@media(max-width:365px){
+  #flightMeter{padding-inline:6px;gap:6px}
+  #flightXY{width:78px}
+  .flight-fields b{font-size:11px}
+}
+@media(min-width:550px) and (max-height:560px) and (orientation:landscape){
+  #page-3d.active.wiring-mode.flight-mode .viz3d-main{height:auto}
+}
+
+.viz3d-readout #r_ncycles{margin-inline-end:.23em}
+#manualEntry[hidden],#n2Controls[hidden],#manualScan[hidden]{display:none}
+#flightSource{max-width:100%;width:100%;min-width:0}
+#n2MassValue{margin-left:auto;color:var(--amber);font-variant-numeric:tabular-nums}
+#n2Result,#n2Voltage{margin:7px 0;font-variant-numeric:tabular-nums}
+#n2Voltage{color:var(--text-primary)}
+
+#page-3d.flight-mode .inspection-controls>.toggle-row,
+#page-3d.flight-mode .inspection-controls>.group-desc,
+#page-3d.flight-mode #ionDirections{display:none}
+#page-3d.flight-mode #wiringOptions{margin-bottom:0}
+#flightMeter .flight-fields span{color:var(--text-primary);opacity:.83}

@@ -1,0 +1,15 @@
+node_modules/
+__pycache__/
+.cache/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+/dist/
+/desktop/app/
+/desktop/dist/
+/tools/vision/out/
+/validation/
+/reports/
+.env
+.env.*

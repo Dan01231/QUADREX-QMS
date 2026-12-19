@@ -1,0 +1,111 @@
+{
+  "version": "1.19.0",
+  "scope": "Calculated construction revision; manufacturing release not signed",
+  "components": [
+    {
+      "role": "Турбомолекулярная откачка",
+      "model": "Pfeiffer HiPace 80 + TC 110, DN 63 CF-F",
+      "part": "PM P03 941",
+      "nominal": "He 58 л/с; DN 16 ISO-KF/G1/4 форлиния",
+      "source": "https://www.lesker.com/newweb/vacuum_pumps/pdf/brochures/pfeifferhipaceturbopump_brochure.pdf",
+      "decision": "Каталоговый кандидат; внешний монтаж, адаптер и S(P) требуют подтверждения"
+    },
+    {
+      "role": "Форвакуум",
+      "model": "Pfeiffer MVP 015-2",
+      "part": "PK T05 100 A (сверить актуальную ревизию)",
+      "nominal": "Для версии руководства: 0,50 м³/ч при 50 Гц; предельное давление без газбалласта ≤3,5 мбар",
+      "source": "https://www.lesker.com/newweb/vacuum_pumps/pdf/manuals/pkt05100.pdf",
+      "decision": "Не смешивать параметры с DC/Neo; требуется кривая S(P) конкретной версии"
+    },
+    {
+      "role": "Вакуумметр",
+      "model": "Pfeiffer PKR 251, DN 40 CF-F",
+      "part": "PT R26 002",
+      "nominal": "5e-9…1000 мбар для N2; He K≈5,9 только в указанном режиме",
+      "source": "https://www.idealvac.com/files/ManualsII/Pfeiffer_PKR_251_Pirani_ColdCathode.pdf",
+      "decision": "На холодной ветви; фланец до150°C, поправка смеси и аппаратные уставки не подтверждены"
+    },
+    {
+      "role": "Ручное запирание горячей линии",
+      "model": "Swagelok H series",
+      "part": "SS-4H-VCR",
+      "nominal": "316SS, сварной сильфонный узел; серия до315°C",
+      "source": "https://www.swagelok.com/downloads/webcatalogs/en/MS-01-36.pdf",
+      "decision": "Ручной клапан, не автоматический интерлок"
+    },
+    {
+      "role": "Холодный отсечной клапан He",
+      "model": "Swagelok B series, NC",
+      "part": "SS-4BK-1C",
+      "nominal": "Пневматический NC; максимальная температура93°C",
+      "source": "https://products.swagelok.com/en/c/straight-pattern-actuator/p/SS-4BK-1C",
+      "decision": "Только холодная подача He; нельзя помещать в горячий тракт200°C или считать единственной защитой от остаточной десорбции"
+    },
+    {
+      "role": "Дозирование",
+      "model": "Swagelok BM series",
+      "part": "SS-4BMG",
+      "nominal": "Сильфонный дозирующий клапан, 1/4 дюйма",
+      "source": "https://www.swagelok.com/downloads/webcatalogs/EN/MS-01-23.PDF",
+      "decision": "Не предназначен для shutoff; требуется отдельный отсечной клапан и измеренная характеристика малых расходов"
+    },
+    {
+      "role": "Термодатчик — кандидат",
+      "model": "Omega, тип K, 304SS, заземлённый спай",
+      "part": "KMQSS-062G-6",
+      "nominal": "Ø0,062 дюйма, длина6 дюймов; разъём до180°C",
+      "source": "https://www.dwyeromega.com/en-ca/thermocouple-probes-with-molded-miniature-connectors/JMQSS/p/KMQSS-062G-6",
+      "decision": "Разъём вынести из горячей зоны; паспортный предел зонда и посадку подтвердить отдельно"
+    },
+    {
+      "role": "Питание нагрева и автоматики",
+      "model": "TDK-Lambda DRB240",
+      "part": "DRB240-24-1",
+      "nominal": "24V, 10A, 240W; 41×124×125мм",
+      "source": "https://product.tdk.com/system/files/dam/doc/product/power/switching-power/ac-dc-converter/instruction_manual/drb240_apl.pdf",
+      "decision": "160W нагрузка, 200W с25% резервом; отдельные штатные БП откачки и ВН"
+    },
+    {
+      "role": "Горячее отсечение",
+      "model": "Swagelok DH thermal immersion NC",
+      "part": "6LVV-DH6BW6-P-C-29938",
+      "nominal": "20–220°C, воздух4,1–6,2бар; PFA-седло; габарит102×57,2×31,8мм",
+      "source": "https://www.swagelok.com.cn/downloads/webcatalogs/en/corp-0130.pdf",
+      "decision": "Установлен в горячем тракте, а не в холодной подаче He. Каталоговый габарит, не закрытый внутренний CAD. Актуальную поставку и конфигурацию подтвердить перед заказом."
+    },
+    {
+      "role": "Нагреватель печи",
+      "model": "Специальное исполнение QX-H40",
+      "part": "QX-H40",
+      "nominal": "Ø4×16мм, 24V, 40W, 316L/MgO/NiCr80",
+      "source": "engineering/design-A-1.18/QX-H40_drawing.svg",
+      "decision": "Посадка согласована; чертёж задания и CAD-исходник приложены. Не серийный артикул, заводская и стендовая приёмка не выполнены."
+    },
+    {
+      "role": "Реле защиты",
+      "model": "Pilz PNOZ X2.8P C",
+      "part": "787301",
+      "nominal": "24V, 3NO/1NC, 2,5W, ширина22,5мм",
+      "source": "https://www.pilz.com/en-INT/eshop/product/787301",
+      "decision": "Ручной сброс. PL/SIL системы без анализа и реализации цепи не заявлены."
+    },
+    {
+      "role": "Пневматический пилот",
+      "model": "SMC VT307",
+      "part": "VT307-5G-01",
+      "nominal": "24V, 3 порта, 1/8",
+      "source": "https://www.smc.com.cn/assets/overseas/international/en-jp/iso/pdf/iso-04_vt-en.pdf",
+      "decision": "Настроить NC/сброс по руководству. Разместить в холодной зоне; линия PTFE, воздух5бар."
+    }
+  ],
+  "releaseForManufacture": false,
+  "hardwareQualified": false,
+  "unresolved": [
+    "Подтверждение актуальной конфигурации и поставки DH-клапана",
+    "Согласование чертежей и допусков специальных деталей с изготовителем",
+    "Полная монтажная CAD и реализация независимой защиты",
+    "Вакуумные, тепловые и аналитические испытания"
+  ],
+  "assemblyRevision": "Frame contact, pierced saddle/base, capped actuator and separated heater jackets"
+}

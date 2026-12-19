@@ -1,0 +1,3 @@
+
+/* Unavailable inlets remain focusable so rejection can be explained. */
+.inlet-unavailable{opacity:.48!important;cursor:not-allowed!important}.inlet-unavailable:hover{outline:1px solid #ffb34e}

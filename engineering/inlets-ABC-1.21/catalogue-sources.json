@@ -1,0 +1,56 @@
+[
+  {
+    "manufacturer": "Swagelok",
+    "model": "6LVV-DH6BW6-P-C-29938",
+    "scope": "A: горячий NC-клапан",
+    "url": "https://www.swagelok.com.cn/downloads/webcatalogs/en/corp-0130.pdf"
+  },
+  {
+    "manufacturer": "VAT",
+    "model": "01032-CE21",
+    "scope": "B: основной и дополнительный высоковакуумный затворы DN40CF",
+    "url": "https://www.vatgroup.com/series/mini-uhv-gate-valve/01032-CE21"
+  },
+  {
+    "manufacturer": "VAT",
+    "model": "26428-KA41",
+    "scope": "B: форвакуумный клапан DN25 KF, NC, C14 L/s",
+    "url": "https://www.vatgroup.com/series/high-vacuum-angle-valve/26428-KA41"
+  },
+  {
+    "manufacturer": "Ferrovac",
+    "model": "MD40HT-0200-0030",
+    "scope": "B: ход200 mm, вылет30 mm, CF40",
+    "url": "https://ferrovac.com/solutions/high-torque-linear-rotary-feedthrough"
+  },
+  {
+    "manufacturer": "Pfeiffer",
+    "model": "HiPace80 PMP03941",
+    "scope": "B/C: DN63CF; S(N₂)67 L/s — номинальная, не установленная",
+    "url": "https://www.ajvs.com/library/HiPace_80_with_TC110_PT0208BEN_.pdf"
+  },
+  {
+    "manufacturer": "Edwards",
+    "model": "nXDS6i A73501983",
+    "scope": "B/C: отдельная сухая откачка",
+    "url": "https://us.my.edwardsvacuum.com/en_US/USD/Catalog/Pumps/Dry-Scroll-Pumps/nXDSi-Scroll-Pumps/nXDS6i/p/A73501983"
+  },
+  {
+    "manufacturer": "Harvard Apparatus",
+    "model": "70-4500 Pump11 Elite",
+    "scope": "C: внешний дозирующий привод; в сцене собственный держатель шприца",
+    "url": "https://www.harvardapparatus.com/media/harvard/pdf/HA_Pumps_Catalog_Digital_2023.pdf"
+  },
+  {
+    "manufacturer": "Spellman",
+    "model": "MPS5P10/24",
+    "scope": "C: +5 kV, 10 W; сценарий+3.5 kV",
+    "url": "https://www.spellmanhv.com/-/media/en/Home/Spellman-Product-Catalog.pdf"
+  },
+  {
+    "manufacturer": "Swagelok",
+    "model": "SS-4BMG",
+    "scope": "A/C: регулирование, не аварийная отсечка",
+    "url": "https://products.swagelok.com/en/c/straight-pattern/p/SS-4BMG"
+  }
+]

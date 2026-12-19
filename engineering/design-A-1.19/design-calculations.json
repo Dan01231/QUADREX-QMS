@@ -1,0 +1,183 @@
+{
+  "version": "1.19.0",
+  "heater": {
+    "part": "QX-H40",
+    "manufacture": "Special order, not a catalog SKU",
+    "diameterMm": 4,
+    "diameterToleranceMm": 0.01,
+    "lengthMm": 16,
+    "lengthToleranceMm": 0.05,
+    "pocketDiameterMm": 4.068168,
+    "availableDepthMm": 17.184144,
+    "minimumDiametralClearanceMm": 0.058168,
+    "minimumDepthMarginMm": 1.134144,
+    "wire": "Nikrothal80, Ø0.13mm",
+    "turns": 20,
+    "pitchMm": 0.7,
+    "coilMeanRadiusMm": 1.3906,
+    "coilWireLengthM": 0.17530786048112434,
+    "coldResistanceOhm": 14.39631369879027,
+    "coldPowerW": 40.010242347553294,
+    "supplyV": 24,
+    "sheath": "316L, wall0.30mm",
+    "insulation": "Dry compacted MgO; alumina core2.2mm"
+  },
+  "thermal": {
+    "furnaceW": 40,
+    "transferW": 25,
+    "valveW": 60,
+    "furnaceCapacityJK": 27,
+    "transferCapacityJK": 40,
+    "valveCapacityJK": 200,
+    "valveHardwareTripC": 210,
+    "maximumValveC": 220,
+    "maximumMainTargetC": 200,
+    "note": "Capacities and heat transfer are scenario bounds; physical masses and contacts unmeasured"
+  },
+  "electrical": {
+    "supply": "TDK-Lambda DRB240-24-1",
+    "ratingW": 240,
+    "ratingA": 10,
+    "heatTotalW": 125,
+    "controlAllowanceW": 35,
+    "totalW": 160,
+    "with25pctReserveW": 200,
+    "safetyRelay": "Pilz PNOZ X2.8P C 787301",
+    "pilot": "SMC VT307-5G-01; 24V; configure NC/dump per manual",
+    "pumpAndHv": "Separate matched supplies",
+    "manualReset": true
+  },
+  "mount": {
+    "part": "QX-BV1",
+    "material": "316L",
+    "thicknessMm": 3,
+    "widthMm": 26,
+    "cantileverLengthMm": 80.52999999999999,
+    "assumedLoadN": 5,
+    "stressMPa": 10.324358974358972,
+    "deflectionMm": 0.07709188622839257,
+    "mountBoltCircleMm": 25.4,
+    "thread": "M5, insertion≤6.4mm; confirm current supplier drawing",
+    "plateLengthMm": 89.52999999999999,
+    "standHeightMm": 53.699999999999996
+  },
+  "geometry": {
+    "inlet": {
+      "transferBoreMm": 4.572,
+      "transferLengthMm": 446.7655448329749,
+      "pumpBoreMm": 16.127999999999997,
+      "pumpLengthMm": 20.999999999999996,
+      "bellowsDiameterMm": 33,
+      "bellowsLengthMm": 39,
+      "channelChecks": {
+        "jointGapMm": 3.1401849173675502e-15,
+        "positiveBore": true,
+        "doseConnected": true,
+        "capillaryConnected": true,
+        "allValid": true
+      }
+    },
+    "heater": {
+      "part": "QX-H40",
+      "diameterMm": 4,
+      "lengthMm": 16,
+      "pocketDiameterMm": 4.068168,
+      "availableDepthMm": 17.18414400000002,
+      "powerW": 40,
+      "supplyV": 24
+    },
+    "valve": {
+      "part": "6LVV-DH6BW6-P-C-29938",
+      "connectionSpanMm": 102,
+      "bodyWidthMm": 31.8,
+      "heightMm": 57.2,
+      "maximumC": 220,
+      "centerMm": [
+        -100,
+        26,
+        -278.9895
+      ],
+      "mounting": "M5, bolt circle25.4mm; bracketQX-BV1",
+      "stockEnvelopeOnly": true
+    },
+    "nameplate": {
+      "width": 480,
+      "height": 240,
+      "textRows": [
+        {
+          "top": 28,
+          "bottom": 64
+        },
+        {
+          "top": 74,
+          "bottom": 96
+        },
+        {
+          "top": 115,
+          "bottom": 136
+        }
+      ],
+      "warning": {
+        "top": 168,
+        "bottom": 226
+      },
+      "text": [
+        "QUADREX",
+        "Квадрупольный масс-спектрометр",
+        "Электронная ионизация",
+        "Высокое напряжение",
+        "Не открывать под вакуумом"
+      ]
+    },
+    "mount": {
+      "railAnchorXmm": -19.470000000000002,
+      "railTopYmm": -41.699999999999996,
+      "cantileverMm": 80.52999999999999,
+      "plateLengthMm": 89.52999999999999,
+      "plateWidthMm": 26,
+      "standHeightMm": 53.699999999999996,
+      "baseContactGapMm": 0,
+      "saddleContactGapMm": 0,
+      "bodyBoreMm": 6.413499999999999,
+      "actuatorClosed": true,
+      "mountingHoles": 6
+    },
+    "loading": {
+      "cupOuterDiameterMm": 2.282592,
+      "cupInnerDiameterMm": 1.782592,
+      "cupBottomMm": 0.3,
+      "rodLengthMm": 33.8155344,
+      "rodDiameterMm": 0.6391257600000001,
+      "rodHandleLoadedYmm": 40.099454,
+      "portTopYmm": 35.099454,
+      "needleOuterMm": 0.5,
+      "needleBoreMm": 0.3,
+      "needleLengthMm": 25,
+      "needleTipWorkYmm": 16.842882810000003,
+      "barrelBottomWorkYmm": 42.44288281,
+      "liquidBoreMm": 1,
+      "gasBoreMm": 3
+    },
+    "transferVisual": {
+      "jacketRanges": [
+        [
+          0,
+          0.22975
+        ],
+        [
+          0.46175,
+          0.9200000000000005
+        ]
+      ],
+      "valveGap": [
+        0.23175,
+        0.45975
+      ],
+      "jacketOutsideValve": true,
+      "minimumBodyClearanceMm": 20.682397224895144,
+      "minimumStandClearanceMm": 1.3481190752848005
+    }
+  },
+  "hardwareQualified": false,
+  "manufacturingReleaseSigned": false
+}

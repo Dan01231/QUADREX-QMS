@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="application-version" content="1.48.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Реактор и квадрупольный масс-фильтр — панель управления</title>
+<!-- Оба размера и ICO собираются из эмблемы QUADREX. -->
+<link rel="icon" type="image/png" sizes="64x64" href="Images/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="Images/favicon2.png">
+<script src="src/boot/theme-boot.js"></script>
+<script src="src/boot/error-guard.js"></script>
+
+<link rel="stylesheet" href="assets/css/styles.css">
+
+</head>
+<body>
+<div class="app">
+
+  <div class="header">
+    <div class="brand">
+      <div class="quad-icon"><div class="rod"></div><div class="rod"></div><div class="rod"></div><div class="rod"></div></div>
+      <div>
+        <h1>Реактор — Квадрупольный масс-фильтр</h1>
+        <div class="sub">QUADREX-QMS</div>
+      </div>
+    </div>
+    <div class="status" id="statusBox"><span class="dot"></span><span id="statusText">ожидание</span></div>
+  </div>
+
+  <div class="tab-nav" role="tablist" aria-label="Разделы программы">
+    <button class="tab-btn active" data-page="page-sim">Симулятор</button>
+    <button class="tab-btn" data-page="page-3d">3D-модель</button>
+    <button class="tab-btn" data-page="page-docs">Документация</button>
+    <button class="tab-btn" data-page="page-about">О проекте</button>
+    <button class="tab-btn" data-page="page-settings">Настройки</button>
+    <!-- Растворяющийся край полосы вкладок: намёк «полосу можно листать». Виден только на узком
+         экране (см. АДАПТИВ, ≤900px), пустой и aria-hidden — в дерево доступности и в словари
+         i18n не попадает. Почему отдельный элемент, а не mask-image у самой полосы: маска гасит
+         и фон, и нижнюю линию .tab-nav, то есть у правого края появлялась бы прореха другого
+         цвета. Элемент со position:sticky такого побочного действия не имеет и вдобавок сам
+         уезжает в конец, когда полоса домотана до упора. -->
+    <span class="tab-fade" aria-hidden="true"></span>
+  </div>
+
+  <div class="page active" id="page-sim">
+
+  <div class="sidebar">
+
+    <div class="group">
+      <div class="group-title">Химическая система</div>
+      <div class="select-wrap"><select id="reactionSet" aria-label="Химическая система"></select></div>
+      <div class="group-desc clamped" id="reactionDesc"></div>
+      <button type="button" class="desc-more" id="reactionDescMore" aria-expanded="false" aria-controls="reactionDesc" style="display:none;">Показать полностью</button>
+      <button class="run-btn" id="openBuilderBtn" style="background:var(--bg-panel-raised); color:var(--text-primary); border:1px solid var(--border);">✎ Своя реакция…</button>
+      <button class="run-btn" id="editSystemBtn" style="display:none; margin-top:6px; background:var(--bg-panel-raised); color:var(--amber); border:1px solid var(--amber-dim);">✎ Редактировать текущую систему</button>
+    </div>
+
+    <div class="group" id="savedSystemsGroup">
+      <div class="group-title">Мои сохранённые системы</div>
+      <div id="savedSystemsList"></div>
+    </div>
+
+    <div class="group" id="reactantsGroup">
+      <div class="group-title">Реагенты</div>
+      </div>
+
+    <div class="field">
+      <label><span id="label-tmax">Время реакции, с</span> <span class="val" id="v_tmax">0.050</span></label>
+      <!-- data-expand: верхний предел поднимается под введённое число или под t max системы,
+           поэтому длинные реакции (секунды) не урезаются молча. Шаг 0,001 = точность поля. -->
+      <input type="range" id="tmax" aria-labelledby="label-tmax" min="0.001" max="2" step="0.001" value="0.05" data-expand>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Температура реактора (Аррениус)</div>
+      <div class="field">
+        <label><span id="label-temperature">Температура T, K</span> <span class="val" id="v_temperature">298</span></label>
+        <input type="range" id="temperature" aria-labelledby="label-temperature" min="250" max="420" step="1" value="298">
+      </div>
+      <div class="group-desc">k(T) = k₂₉₈ · exp[−Eₐ/R · (1/T − 1/298)]. Стадии без заданной Eₐ температуру игнорируют (Eₐ=0).</div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Квадруполь: извлечение иона</div>
+      <div class="toggle-row">
+        <input type="checkbox" id="extractOn" checked>
+        <label for="extractOn">Выполнить извлечение во время реакции</label>
+      </div>
+      <div class="field">
+        <label><span id="label-text">Момент извлечения, с</span> <span class="val" id="v_text">0.007</span></label>
+        <!-- min строго больше нуля, max = время реакции минус шаг: вне этого окна ядро
+             расчёта извлечение не выполняет. Пределы пересчитывает syncExtractWindow(). -->
+        <input type="range" id="text" aria-labelledby="label-text" min="0.001" max="0.049" step="0.001" value="0.007">
+      </div>
+      <div class="field">
+        <label for="species">Извлекаемая частица</label>
+        <div class="select-wrap"><select id="species"></select></div>
+      </div>
+     <div class="field">
+        <label><span id="label-fraction">Доля извлечения</span> <span class="val" id="v_fraction">0.5</span></label>
+        <input type="range" id="fraction" aria-labelledby="label-fraction" min="0" max="1" step="0.01" value="0.5">
+      </div>
+      <div class="toggle-row">
+        <input type="checkbox" id="extractContinuous">
+        <label for="extractContinuous">Непрерывный отбор (поток), а не мгновенный скачок</label>
+      </div>
+      <div class="field" id="extractDurationField" style="display:none;">
+        <label><span id="label-extractDuration">Длительность отбора, с</span> <span class="val" id="v_extractDuration">0.005</span></label>
+        <input type="range" id="extractDuration" aria-labelledby="label-extractDuration" min="0.001" max="0.043" step="0.001" value="0.005">
+      </div>
+      <div class="group-desc" id="extractWindowHint">Извлечение должно полностью попадать внутрь интервала расчёта: момент и длительность ограничены временем реакции.</div>
+    </div>
+
+    <div class="group" id="ionizationGroup"></div>
+
+    <div class="group">
+      <div class="group-title">Вакуумная система КМС</div>
+      <div class="field">
+        <label><span id="label-pressureExp">Давление в камере, Торр</span> <span id="v_pressureDisplay" style="font-family:'JetBrains Mono',monospace; font-weight:600; color:var(--text-primary);">1.0×10⁻⁵</span></label>
+        <input type="range" id="pressureExp" aria-labelledby="label-pressureExp" min="-7" max="-2" step="0.1" value="-5">
+      </div>
+      <div class="field">
+        <label><span id="label-ionEnergy">Осевая энергия ввода ионов</span> <span id="v_ionEnergy" style="font-family:'JetBrains Mono',monospace; font-weight:600; color:var(--text-primary);">10 эВ</span></label>
+        <input type="range" id="ionEnergy" aria-labelledby="label-ionEnergy" min="0" max="133" step="1" value="9">
+      </div>
+      <div class="group-desc" id="vacuumHint">—</div>
+
+      <div class="group-desc">Число ВЧ-периодов n=fL/v определяет пролётную оценку разрешения. При n&lt;3,5 массы не разделяются.</div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Электроника КМС</div>
+      <div class="field"><label for="sourceModel">Модель ионизации (не аппаратный переключатель)</label><select id="sourceModel"><option value="ei-molecular-demo">EI: условный молекулярный ион</option><option value="demo-protonation">Учебное протонирование [M+H]⁺</option><option value="provided">Только заданные ионы; без выхода нейтралов</option></select></div>
+      <div class="group-desc">Учебная модель источника; фрагментация и выход ионов не калиброваны.</div>
+      <div class="field">
+        <label><span id="label-rfNoise">Шум ГРЧ (амплитуда/фаза ВЧ), %</span> <span class="val" id="v_rfNoise">0.3</span></label>
+        <input type="range" id="rfNoise" aria-labelledby="label-rfNoise" min="0" max="5" step="0.1" value="0.3">
+      </div>
+      <div class="field">
+        <label><span id="label-detNoise">Шум детектора (электронный/дробовой), % от пика</span> <span class="val" id="v_detNoise">1.0</span></label>
+        <input type="range" id="detNoise" aria-labelledby="label-detNoise" min="0" max="10" step="0.2" value="1.0">
+      </div>
+      <div class="field">
+        <label><span id="label-calibOffset">Калибровка шкалы масс: сдвиг Δ(m/z)</span> <span class="val" id="v_calibOffset">0.00</span></label>
+        <input type="range" id="calibOffset" aria-labelledby="label-calibOffset" min="-1" max="1" step="0.01" value="0">
+      </div>
+      <div class="field">
+        <label><span id="label-calibSlope">Калибровка шкалы масс: наклон, ppm</span> <span class="val" id="v_calibSlope">0</span></label>
+        <input type="range" id="calibSlope" aria-labelledby="label-calibSlope" min="-500" max="500" step="10" value="0">
+      </div>
+      <div class="group-desc">Шум ВЧ-генератора моделирует уширение пиков. Шум детектора задаёт фон регистрации. Сдвиг и наклон задают погрешность шкалы m/z.</div>
+    </div>
+
+    <details class="advanced" open>
+      <summary>Константы скорости реакций</summary>
+      <div class="group" id="ratesGroup" style="margin-top:10px;"></div>
+      <div class="field" style="margin-top:10px;">
+        <label><span id="label-scanFrac">Линия сканирования: близость к вершине зоны устойчивости, %</span> <span class="val" id="v_scanFrac">92</span></label>
+        <input type="range" id="scanFrac" aria-labelledby="label-scanFrac" min="50" max="99.5" step="0.5" value="92">
+        <div class="group-desc" id="measuredResHint" style="margin-top:2px;">Измеренное разрешение (M = m/Δm): —</div>
+        <div class="group-desc" style="margin-top:4px;">Отношение a/q=2U/V задаёт линию сканирования. При приближении к вершине зоны устойчивости разрешение возрастает, а пропускание уменьшается. Широкая полоса пропускания не обеспечивает разделение близких масс.</div>
+      </div>
+    </details>
+
+    <button class="run-btn" id="runBtn"><svg class="btn-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7.8 5.4v13.2a.7.7 0 0 0 1.07.6l10.6-6.6a.7.7 0 0 0 0-1.2L8.87 4.8a.7.7 0 0 0-1.07.6Z" fill="currentColor"/></svg>ЗАПУСТИТЬ СИМУЛЯЦИЮ</button>
+  </div>
+
+  <div class="main">
+
+
+    <div class="panel">
+      <div class="panel-head"><h2 id="title-flowDiagram">Технологическая схема</h2><span class="hint">реагенты → реактор → квадруполь → детектор → продукты</span></div>
+      <div id="flowDiagram" role="region" tabindex="0" aria-labelledby="title-flowDiagram"></div>
+    </div>
+
+    
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2 id="title-kineticsChart">Концентрации во времени</h2>
+        <div>
+          <button id="exportCsvBtn" class="export-btn" style="display:none;" title="Кинетика, условия расчёта, спектр, ионы и состав смеси"><svg class="btn-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10.9 4h2.2v6.3l3-3 1.55 1.55L12 14.5 6.35 8.85 7.9 7.3l3 3V4Z" fill="currentColor"/><path d="M5.2 19h13.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Скачать XLSX</button>
+          <button id="exportKineticsPngBtn" class="export-btn" style="display:none; margin-left:6px;" title="Сохранить график как изображение"><svg class="btn-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10.9 4h2.2v6.3l3-3 1.55 1.55L12 14.5 6.35 8.85 7.9 7.3l3 3V4Z" fill="currentColor"/><path d="M5.2 19h13.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>PNG</button>
+          <span class="hint" style="margin-left:8px;">закон действующих масс, РК4</span>
+        </div>
+      </div>
+      <div class="chart-wrap"><canvas id="kineticsChart" role="img" aria-labelledby="title-kineticsChart"></canvas></div>
+      <div class="chart-nav-hint">Ctrl + колесо или щипок — приближение; протяжка — сдвиг; двойной щелчок — весь диапазон</div>
+      <div class="legend" id="kineticsLegend"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2 id="title-spectrumChart">Масс-спектр (снимок квадруполя)</h2>
+        <div>
+          <button id="exportSpectrumPngBtn" class="export-btn" style="display:none;" title="Сохранить график как изображение"><svg class="btn-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10.9 4h2.2v6.3l3-3 1.55 1.55L12 14.5 6.35 8.85 7.9 7.3l3 3V4Z" fill="currentColor"/><path d="M5.2 19h13.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>PNG</button>
+          <span class="hint" style="margin-left:8px;">уравнения Матьё, развёртка m/z</span>
+        </div>
+      </div>
+      <div class="chart-wrap"><canvas id="spectrumChart" role="img" aria-labelledby="title-spectrumChart"></canvas></div>
+      <div class="chart-nav-hint">Ctrl + колесо или щипок — приближение; протяжка — сдвиг; двойной щелчок — весь диапазон</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2 id="title-stabilityChart">Диаграмма устойчивости Матьё (a–q)</h2>
+        <div>
+          <button id="exportStabilityPngBtn" class="export-btn" title="Сохранить диаграмму как изображение"><svg class="btn-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10.9 4h2.2v6.3l3-3 1.55 1.55L12 14.5 6.35 8.85 7.9 7.3l3 3V4Z" fill="currentColor"/><path d="M5.2 19h13.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>PNG</button>
+          <span class="hint" style="margin-left:8px;">зона I, линия сканирования, окно пропускания</span>
+        </div>
+      </div>
+      <div class="chart-wrap"><canvas id="stabilityChart" role="img" aria-labelledby="title-stabilityChart"></canvas></div>
+      <div class="group-desc" id="stabilityHint" style="margin-top:8px;">—</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Состояние в момент снятия спектра</h2></div>
+      <div class="readouts" id="readouts"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>Журнал операций (Лог)</h2></div>
+      <div class="log" id="log">Настройте параметры слева и нажмите «Запустить симуляцию».</div>
+    </div>
+
+  </div>
+
+  </div><div class="page" id="page-3d">
+
+  <div class="viz3d-sidebar">
+<div class="group inlet-module-picker">
+<label for="sample3d" class="group-title">Химическая система</label>
+<div class="select-wrap"><select id="sample3d" data-no-session="true"></select></div>
+<div class="group-title">Модуль ввода проб</div>
+<div class="module-tabs" role="group" aria-label="Модуль ввода"><button type="button" class="mini-btn" data-inlet-mode="A" aria-pressed="true">A</button><button type="button" class="mini-btn" data-inlet-mode="B" aria-pressed="false">B</button><button type="button" class="mini-btn" data-inlet-mode="C" aria-pressed="false">C</button><button type="button" class="mini-btn" data-inlet-mode="D" aria-pressed="false">D</button></div>
+<p id="bcModeCaption" class="group-desc"></p><label data-only-inlet="C" hidden>Источник<span class="select-wrap"><select id="bcSourceHead" aria-label="Источник"><option value="ESI">ESI</option><option value="APCI">APCI</option></select></span></label>
+<div class="bc-cycle-actions" aria-label="Управление анимацией ввода"><button class="mini-btn" id="bcStart" type="button">Запустить цикл ввода</button><button class="mini-btn" id="bcPause" type="button" aria-pressed="false" disabled>Пауза</button><button class="mini-btn" id="bcStop" type="button">Остановить цикл</button></div><p id="bcCycleState" class="group-desc" role="status">Готов к учебному циклу</p><button class="mini-btn" id="bcDatasheets" type="button" title="Файл HTML: характеристики подобранных насосов, клапанов, вакуумметра и источников питания текущей конфигурации со ссылками на документы изготовителей">Скачать даташиты агрегатов</button></div>
+
+
+    <div class="group inspection-controls">
+      <div class="group-title">Осмотр модели</div>
+      <div class="field wiring-inspection">
+        <label for="wiringView">Внутренние соединения</label>
+        <div class="select-wrap"><select id="wiringView" data-no-session="true" autocomplete="off" aria-describedby="wiringNote"><option value="">Вся сборка</option></select></div>
+        <div id="wiringOptions" hidden>
+          <div id="heGaugeControl" hidden>
+            <label for="heGaugeType">Манометр</label>
+            <div class="select-wrap"><select id="heGaugeType" data-no-session="true" autocomplete="off">
+              <option value="lp">LP · Выход, до 10 бар</option>
+              <option value="hp">HP · Вход, до 315 бар</option>
+            </select></div>
+            <label for="heGaugePressure"><span id="heGaugeLabel">Показание</span> <b id="heGaugeValue"></b></label>
+            <input type="range" id="heGaugePressure" min="0" max="10" value="0" step="0.1" data-no-session="true" autocomplete="off" aria-labelledby="heGaugeLabel">
+            <div class="toggle-row"><input type="checkbox" id="heGaugeFace" autocomplete="off" data-no-session="true"><label for="heGaugeFace">Показать циферблат</label></div>
+          </div>
+          <div id="heNeedleControl" hidden>
+            <label for="heNeedleStep"><span id="heNeedleLabel">Подъём иглы</span> <b id="heNeedleValue"></b></label>
+            <input type="range" id="heNeedleStep" min="0" max="100" value="0" step="1" data-no-session="true" autocomplete="off" aria-labelledby="heNeedleLabel">
+            <p class="group-desc"><span>Радиальный зазор</span> <b id="heNeedleGap"></b></p>
+          </div>
+          <p class="group-desc" id="wiringNote" aria-live="polite"></p>
+          <div class="toggle-row"><input type="checkbox" id="wiringOnly" autocomplete="off" data-no-session="true"><label for="wiringOnly">Только проводка и контакты</label></div>
+          <div class="toggle-row" hidden><input type="checkbox" id="panelBare" autocomplete="off" data-no-session="true"><label for="panelBare">Снять приборы с панели</label></div>
+          <p id="wiringCaveat" class="group-desc">Внутреннее устройство покупных блоков показано в учебной реконструкции.</p>
+        </div>
+      </div>
+      <div class="toggle-row"><input type="checkbox" id="detectorShellVisible" data-no-session="true" checked><label for="detectorShellVisible">Оболочки вакуумных камер</label></div>
+      <p class="group-desc">Скрытие оболочек вакуумных камер открывает внутренние узлы тракта. Клавиши W/S, A/D, Q/E перемещают камеру, стрелки поворачивают взгляд. «Изо» возвращает общий вид.</p>
+    </div>
+    <div class="group">
+      <div class="group-title">Скан Матьё (a, q)</div>
+      <div class="field">
+        <label for="flightSource">Ион в фильтре</label>
+        <div class="select-wrap"><select id="flightSource" data-no-session="true" autocomplete="off">
+          <option value="manual">Ручная настройка · m/z 100</option>
+          <option value="nitrogen">Опыт с ¹⁴N₂⁺ · 10 эВ</option>
+        </select></div>
+      </div>
+      <div id="n2Controls" hidden>
+        <div class="field">
+          <label for="flightMass"><span id="n2MassLabel">Настройка фильтра, m/z</span> <b id="n2MassValue">28,0</b></label>
+          <input type="range" id="flightMass" min="26" max="30" step="0.1" value="28" data-no-session="true" autocomplete="off" aria-labelledby="n2MassLabel">
+        </div>
+        <p class="group-desc" id="n2Voltage"></p>
+        <p class="group-desc" id="n2Result"></p>
+        <p class="group-desc">При изменении настройки меняются напряжения. Ион азота остаётся тем же. Начальные смещения по обеим осям равны 0,1 радиуса, поперечные скорости и фаза нулевые. Краевые поля включены.</p>
+      </div>
+      <div id="manualScan">
+      <div class="field">
+        <label><span id="label-q3d">Параметр q</span> <span class="val" id="v_q3d">0.500</span></label>
+        <input type="range" id="q3d" aria-labelledby="label-q3d" min="0.05" max="1.10" step="0.01" value="0.5">
+      </div>
+      <div class="field">
+        <label><span id="label-a3d">Параметр a</span> <span class="val" id="v_a3d">0.000</span></label>
+        <input type="range" id="a3d" aria-labelledby="label-a3d" min="-0.3" max="0.3" step="0.005" value="0">
+      </div>
+      </div>
+      <button class="mini-btn" id="resetTrajBtn" style="width:100%;"><svg class="btn-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18.9 12a6.9 6.9 0 1 1-2.02-4.88" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/><path d="M20.4 3.6l.3 5.6-5.6-.3 5.3-5.3Z" fill="currentColor"/></svg>Перезапустить траекторию</button>
+      <div class="group-desc" id="ionDirections">Параметры a и q задают постоянную и переменную составляющие поля. Для покадрового просмотра выберите «Пролёт между стержнями» в списке внутренних соединений.</div>
+    </div>
+
+    <div class="group" id="manualEntry">
+      <div class="group-title">Начальные условия иона (акцептанс)</div>
+      <div class="field"><label><span id="label-ion_x0">Нач. смещение x₀</span> <span class="val" id="v_ion_x0">0.35</span></label>
+        <input type="range" id="ion_x0" aria-labelledby="label-ion_x0" min="0" max="0.9" step="0.01" value="0.35"></div>
+      <div class="field"><label><span id="label-ion_y0">Нач. смещение y₀</span> <span class="val" id="v_ion_y0">0.22</span></label>
+        <input type="range" id="ion_y0" aria-labelledby="label-ion_y0" min="0" max="0.9" step="0.01" value="0.22"></div>
+      <div class="field"><label><span id="label-ion_vx0">Скорость vx₀</span> <span class="val" id="v_ion_vx0">0.00</span></label>
+        <input type="range" id="ion_vx0" aria-labelledby="label-ion_vx0" min="-0.5" max="0.5" step="0.01" value="0"></div>
+      <div class="field"><label><span id="label-ion_vy0">Скорость vy₀</span> <span class="val" id="v_ion_vy0">0.00</span></label>
+        <input type="range" id="ion_vy0" aria-labelledby="label-ion_vy0" min="-0.5" max="0.5" step="0.01" value="0"></div>
+      <div class="field"><label><span id="label-ion_theta0">Начальная фаза ВЧ θ₀, °</span> <span class="val" id="v_ion_theta0">0</span></label>
+        <input type="range" id="ion_theta0" aria-labelledby="label-ion_theta0" min="0" max="360" step="5" value="0"></div>
+      <div class="field"><label><span id="label-ion_energy">Энергия иона</span> <span id="v_ion_energy" style="font-family:'JetBrains Mono',monospace; font-weight:600; color:var(--text-primary);">10 эВ</span></label>
+        <input type="range" id="ion_energy" aria-labelledby="label-ion_energy" min="0" max="133" step="1" value="9"></div>
+      <div class="field" style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+        <label for="ion_fringe" style="margin:0;">Краевые поля (fringe fields)</label>
+        <input type="checkbox" id="ion_fringe" checked style="width:16px; height:16px; cursor:pointer;">
+      </div>
+      <div class="group-desc" id="ionTrip" aria-live="polite"></div>
+      <div class="group-desc">Смещения x₀ и y₀ заданы в долях радиуса апертуры, скорости — в тех же единицах на единицу времени ξ. Фаза ВЧ меняет направление первой поперечной силы. Энергия определяет число периодов поля за пролёт.</div>
+      <button class="mini-btn" id="runSwarmBtn" style="width:100%; margin-top:8px;"><svg class="btn-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="16.4" cy="12" r="3.4" fill="currentColor"/><path d="M2.4 7.8h7.4M4.6 12h7.2M2.4 16.2h7.4" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M20.6 7.2l1.4-1.4M21.2 12h1.6M20.6 16.8l1.4 1.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>Запустить пучок ионов (60 шт.)</button>
+      <div class="group-desc" id="swarmResult"></div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Геометрия фильтра и осевой габарит</div>
+      <div class="group-desc" id="ratioHint">Апертура r₀ = 4,00 мм, радиус стержней r = 4,5872 мм, длина L = 300 мм. Отношение r/r₀ = 1,1468 приближает поле круглых стержней к гиперболическому. Осевой габарит сборки ≈ 592,5 мм; параметры проектные, не паспортные.</div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Материалы и цвет фаз</div>
+      <label class="color-field">Провода пары X (+U) <input type="color" id="p_colorA" value="#c8402f"></label>
+      <label class="color-field">Провода пары Y (−U) <input type="color" id="p_colorB" value="#2f6fb8"></label>
+      <div class="field"><label><span id="label-p_wallOp">Непрозрачность камер</span> <span class="val" id="v_p_wallOp">100%</span></label>
+        <input type="range" id="p_wallOp" aria-labelledby="label-p_wallOp" data-no-session="true" min="0" max="100" step="1" value="100"></div>
+      <div class="group-desc">Цвет относится к изоляции проводов. Стержни покрыты золотом (Au ≥ 0,3 мкм). Напряжение на паре X равно U − V·cos(ωt + θ₀), на паре Y оно противоположно. Прозрачность стенок камер регулируется отдельно.</div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Рендер / производительность</div>
+      <div class="toggle-row"><input type="checkbox" id="vis_shadows" checked><label for="vis_shadows">Тени</label></div>
+      <div class="group-desc">Расчёт теней — самая затратная часть отрисовки; без него нагрузка на видеокарту ниже. Сглаживание и облегчённый режим задаются во вкладке «Настройки».</div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Разрез и разнесение</div>
+      <div class="toggle-row"><input type="checkbox" id="p_cutOn" autocomplete="off"><label for="p_cutOn">Продольный разрез (секущая плоскость)</label></div>
+      <div class="field"><label><span id="label-p_cut">Высота секущей плоскости, мм</span> <span class="val" id="v_p_cut">0</span></label>
+        <input type="range" id="p_cut" aria-labelledby="label-p_cut" min="-1000" max="1000" step="1" value="0" autocomplete="off"></div>
+      <div class="field"><label title="Разнос узлов по осям сборки; при разносе каждая видимая деталь подписана на выноске"><span id="label-p_explode">Разнесённая сборка (exploded)</span> <span class="val" id="v_p_explode">0%</span></label>
+        <input type="range" id="p_explode" aria-labelledby="label-p_explode" min="0" max="100" step="1" value="0" autocomplete="off"></div>
+      <div class="group-desc">Секущая плоскость удаляет часть модели выше заданной высоты (от пола до верха сборки, 0 мм — ось тракта) и открывает продольный разрез. Разнесение раздвигает узлы от центра сборки и подписывает их; кабели и магистрали при этом скрываются.</div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Видимость частей</div>
+      <div class="toggle-row"><input type="checkbox" id="vis_baseplate" checked><label for="vis_baseplate">Опорная рама / стенд</label></div>
+      <div class="toggle-row"><input type="checkbox" id="vis_housing" checked><label for="vis_housing">Корпус вакуумной камеры фильтра</label></div>
+      <div class="toggle-row"><input type="checkbox" id="vis_bellows" checked><label for="vis_bellows">Соединительные патрубки / фланцы</label></div>
+      <div class="toggle-row"><input type="checkbox" id="vis_lens" checked><label for="vis_lens">Фокусирующая линза</label></div>
+      <div class="toggle-row"><input type="checkbox" id="vis_acceptance" checked><label for="vis_acceptance">Область видимости иона (акцептанс)</label></div>
+      <div class="toggle-row"><input type="checkbox" id="vis_periph" checked><label for="vis_periph">Периферия: насосы, ВЧ-генератор, вакуумметр</label></div>
+      <div class="toggle-row"><input type="checkbox" id="vis_mounts" checked><label for="vis_mounts">Изоляторы / крепления стержней</label></div>
+      <div class="toggle-row"><input type="checkbox" id="vis_source" checked><label for="vis_source">Камера ионного источника</label></div>
+      <div class="toggle-row"><input type="checkbox" id="vis_detector" checked><label for="vis_detector">Камера детектора</label></div>
+      <div class="toggle-row"><input type="checkbox" id="vis_internals" checked><label for="vis_internals">Внутренние компоненты камер (разрез)</label></div>
+      <div class="toggle-row"><input type="checkbox" id="vis_traj" checked><label for="vis_traj">Траектория иона</label></div>
+      <div class="toggle-row"><input type="checkbox" id="vis_wire"><label for="vis_wire">Каркас (wireframe) стержней</label></div>
+      <div class="group-desc">Все узлы смонтированы на общей раме. Переключатели скрывают и показывают их, не меняя взаимного положения.</div>
+    </div>
+
+  </div>
+
+  <div class="viz3d-main">
+    <div class="viz3d-canvas-wrap">
+      <div id="viz3dCanvas" role="region" aria-label="3D-модель" style="width:100%; height:100%;"></div>
+      <div class="viz3d-toolbar">
+        <button id="viewFrontBtn" title="Вид спереди по оси канала">Спереди</button>
+        <button id="viewSideBtn" title="Вид сбоку">Сбоку</button>
+        <button id="viewIsoBtn" title="Изометрия">Изо</button>
+        <button id="camModeBtn" title="Адаптивный обзор: камера облетает центр вращения, сборка всегда остаётся в кадре. Выключено — камера двигается по сцене свободно, а сборка стоит неподвижно">Адаптивный</button>
+        <button id="eduModeBtn" title="Режим обучения: подсветка узлов и информационные плашки с описанием при наведении курсора">Обучение</button>
+        <div class="viz3d-bgpick" id="furnacePick">
+          <button id="furnacePickBtn" aria-haspopup="true" aria-expanded="false" title="Учебный профиль нагрева. Запуск — кнопкой «Запустить цикл ввода».">Печь<span class="chev">▾</span></button>
+          <div class="viz3d-bgmenu" id="furnacePickMenu" role="menu"></div>
+        </div>
+        <div class="viz3d-bgpick" id="bgPick">
+          <button id="bgPickBtn" aria-controls="bgPickMenu" aria-haspopup="true" aria-expanded="false" title="Освещение ангара или координатная сетка">Фон<span class="chev">▾</span></button>
+          <div class="viz3d-bgmenu" id="bgPickMenu" role="menu" aria-labelledby="bgPickBtn"></div>
+        </div>
+      </div>
+      <button type="button" id="wiringTitle" title="Вернуться к виду всей сборки" hidden><span id="wiringLabel"></span><span aria-hidden="true">×</span></button>
+      <div class="viz3d-readout">
+        <div>a = <b id="r_a">0.000</b></div>
+        <div>q = <b id="r_q">0.500</b></div>
+        <div>E = <b id="r_energy">10 эВ</b></div>
+        <div>n = <b id="r_ncycles">—</b> пер. ВЧ</div>
+        <div style="margin-top:8px;">Траектория: <span class="viz3d-status" id="r_status">—</span></div>
+        <div>Режим: <span class="viz3d-status stable" id="r_regime">ФИЛЬТР МАСС</span></div>
+      </div>
+      <div class="hint-pill" id="hintPill">
+        <div class="hint-head">
+          <button type="button" class="hint-toggle" id="hintPillToggle" aria-expanded="false" title="Свернуть/развернуть подсказку по управлению">Управление<span class="chev">▾</span></button>
+        </div>
+        <div class="hint-body" id="hintPillBody">ЛКМ — вращение, ПКМ — сдвиг, колесо — приближение. Shift — быстрее, Alt — точнее. W/A/S/D — перемещение, Q/E — выше/ниже, стрелки — поворот взгляда. Двойной клик по детали — приблизиться к ней и вращать вокруг неё. Запуск ввода — кнопкой «Запустить цикл ввода»; порт A доступен для осмотра. Потяните за любой угол, чтобы изменить размер текста.</div>
+      </div>
+    </div>
+    <div id="flightMeter" role="group" aria-label="Сечение траектории" hidden>
+      <canvas id="flightXY" width="260" height="260" aria-hidden="true"></canvas>
+      <div class="flight-values">
+        <div class="flight-mode-title"><b id="flightMode"></b><span id="flightOutcome"></span></div>
+        <div class="flight-fields">
+          <div><span>Путь</span><b id="flightZ"></b></div>
+          <div><span>Время</span><b id="flightTime"></b></div>
+          <div><span id="flightMetric"></span><b id="flightR"></b></div>
+        </div>
+        <div class="flight-track">
+          <button type="button" id="flightPlay" aria-label="Продолжить полёт"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path id="flightIcon" d="M4 2 L14 8 L4 14 Z"/></svg></button>
+          <input type="range" id="flightStep" min="0" max="1" value="0" step="1" data-no-session="true" autocomplete="off" aria-label="Положение сечения вдоль стержней">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  </div>
+
+  <div class="page page-full" id="page-docs" tabindex="0">
+    <div class="page-full-inner">
+      <h2>Спецификация QUADREX</h2>
+
+      <p class="lead">Модель прибора включает четыре сменных ввода. Ввод A переносит пары в источник электронного удара, B подаёт пробу на зонде через вакуумный шлюз, C принимает раствор для ESI/APCI, D служит для лазерной абляции твёрдой мишени. В даташитах указаны размеры серийных узлов по чертежам изготовителей. Внутреннее устройство, для которого известен только внешний вид изделия, представлено как проектная реконструкция.</p>
+
+      <h3>1. Математическая модель кинетики реактора</h3>
+      <h4>1.1. Закон действующих масс</h4>
+      <p>Для элементарной стадии вида <code>a·A + b·B → c·C</code> скорость химической реакции рассчитывается по формуле:</p>
+      <div class="eq-box">r = k·[A]<sup>a</sup>·[B]<sup>b</sup></div>
+      <p>Скорость изменения концентрации каждого компонента — алгебраическая сумма вкладов всех стадий, в которых он участвует. Число стадий и стехиометрия произвольны: система ОДУ строится автоматически по стехиометрической матрице, в том числе для систем, собранных в конструкторе.</p>
+
+      <h4>1.2. Численное интегрирование</h4>
+      <p>РК4 применяется на нежёстких шагах; ROS2 — при превышении консервативной оценки устойчивости. Локальная ошибка оценивается по шагу и двум полушагам: rtol=10⁻⁶, atol=10⁻¹² моль/л. Отрицательные и нечисловые результаты отклоняются; шаг уменьшается. Исчерпание бюджета приводит к явной ошибке, а не к обрезке концентраций. L-устойчивость ROS2 сама по себе не гарантирует положительности.</p>
+      <h4>1.3. Температурная зависимость констант скорости (уравнение Аррениуса)</h4>
+      <p>Для стадий, у которых задана энергия активации Eₐ (кДж/моль), константа скорости пересчитывается относительно паспортного значения при 298,15 K:</p>
+      <div class="eq-box">k(T) = k₂₉₈ · exp[−Eₐ/R · (1/T − 1/298,15)], R = 8,314·10⁻³ кДж/(моль·К)</div>
+      <p>Стадии с Eₐ=0 (значение по умолчанию) температуру игнорируют и используют введённое k напрямую. Температура реактора и Eₐ каждой стадии задаются в панели «Симулятор» и в конструкторе; каждая система может иметь собственные значения температуры и давления по умолчанию, применяемые при её выборе.</p>
+
+      <h4>1.4. Возмущение системы: извлечение пробы квадруполем</h4>
+      <p>Доступны два режима отбора пробы для масс-спектрометрии, оба физически изменяют дальнейшую траекторию концентраций (принцип Ле Шателье):</p>
+      <p><b>Мгновенный (импульсный) отбор.</b> В заданный момент времени t<sub>отб</sub> концентрация выбранного компонента умножается на коэффициент (1 − доля отбора), после чего интегрирование продолжается из новой точки. Модель корректна как предел непрерывного отбора при длительности → 0.</p>
+      <p><b>Непрерывный отбор (поток).</b> На интервале [t<sub>отб</sub>, t<sub>отб</sub>+Δt] в правую часть ОДУ добавляется сток первого порядка:</p>
+      <div class="eq-box">d[C]/dt += −k<sub>отб</sub> · [C], k<sub>отб</sub> = −ln(1 − доля отбора) / Δt</div>
+      <p>Константа k<sub>отб</sub> подобрана так, чтобы за время Δt при отсутствии химической реакции ушла ровно заданная доля вещества; поскольку сток действует одновременно с кинетикой реактора, фактическая убыль в интервале может отличаться от этой идеализации — итоговое значение концентрации в логе прогона берётся из реального результата интегрирования, а не из приближённой формулы.</p>
+
+      <h3>2. Физическая модель квадрупольного масс-фильтра</h3>
+      <h4>2.1. Уравнения движения иона (Матьё)</h4>
+      <p>Движение иона в пространстве между четырьмя стержнями описывается уравнением Матьё. Для потенциала вида <code>Φ = (U − V·cos(ωt + θ₀))(x²−y²)/r₀²</code> применяются безразмерные параметры стабильности:</p>
+      <div class="eq-box">a = 8·z·e·U / (m·r₀²·ω²)
+q = 4·z·e·V / (m·r₀²·ω²)</div>
+      <p>Программа интегрирует уравнения движения по X и Y методом Рунге — Кутты четвёртого порядка в безразмерном времени ξ = ωt/2. Зона устойчивости относится к периодическому полю. Для каждого иона на конечной длине фильтра проверяется дополнительное условие прохождения. Радиус √(x² + y²) должен оставаться меньше r₀. Пересечение этой границы означает потерю иона в модели. Точное место столкновения с круглым электродом не определяется.</p>
+      <p>При включённой опции «Краевые поля» коэффициент уравнения Матьё домножается на гладкую огибающую, которая нарастает от 0 до 1 на входе в стержни и спадает обратно до 0 на выходе, на длине порядка <code>1.15·r₀</code> с каждого конца. Это приподнято-косинусная (C¹-гладкая) аппроксимация, а не точное решение уравнения Лапласа для реального электрода — она качественно воспроизводит главный эффект (поле не включается скачком), но не заменяет полноценный трёхмерный полевой расчёт (например, методом граничных элементов).</p>
+      <div class="caveat"><b>Ограничение модели.</b> Длина фронта краевого поля — эмпирическая оценка (типичный диапазон в литературе по квадрупольной масс-спектрометрии — 1,0–1,2 радиуса апертуры), а не результат расчёта поля для конкретной геометрии стержней и держателей. Для количественного инженерного проектирования реального прибора это приближение недостаточно — нужен полевой солвер.</div>
+      <p><b>Разрешение спектра выводится из этой же RK4-модели, а не задаётся отдельно.</b> Параметр «Линия сканирования» на вкладке спектра — это отношение DC/RF (a/q = 2U/V). Для заданного наклона прибор численно (методом бисекции на границе устойчивости) ищет окно значений q, в котором рабочая точка ещё лежит внутри первой зоны устойчивости; ширина этого окна определяет диапазон масс, проходящих одновременно, — то есть разрешение. Форма и ширина каждого пика в спектре затем строятся прогоном роя из 32 ионов через RK4 в наборе точек по массе вокруг найденного окна.</p>
+      <div class="caveat"><b>Ограничения этой связки.</b> (1) Статистика роя (32 иона на точку, 61 точка на пик) — при экстремально высоком разрешении (линия сканирования &gt;~98%) окно устойчивости настолько узко, что пик становится неразличимым на фоне статистического шума роя, и алгоритм возвращает «н/д» вместо подстановки произвольного значения. (2) При низкой линии сканирования (обычно &lt;~80%) прибор физически работает в широкополосном RF-only-подобном режиме без выраженного пика разрешения — это не ошибка расчёта, а реальный режим работы такого прибора. (3) Входной пучок для расчёта разрешения — одна репрезентативная точка коллимации (≈6% апертуры), а не измеренное распределение конкретного ионного источника. (4) При высокой осевой энергии ион проходит фильтр меньше чем за 3,5 периода ВЧ — секулярное колебание не успевает развиться, пик вырождается в полку, и разрешение не измеряется в принципе (режим ионопровода): такой ион доходит до детектора при любой настройке.</div>
+
+      <h4>2.2. Акцептанс: начальные условия и фаза ВЧ-поля</h4>
+      <p>Координаты x₀, y₀ нормированы на радиус r₀. Начальные поперечные скорости vx₀, vy₀ — производные этих координат по ξ. В момент входа ξ = 0, а фаза ВЧ-напряжения равна θ₀. Для подстановки в формулу программа переводит градусы в радианы.</p>
+      <div class="eq-box">a − 2q·cos(2ξ + θ₀)</div>
+      <p>При нулевой фазе вклад ВЧ в коэффициент равен −2q. При 180° он меняет знак. При 360° поле возвращается в исходное состояние. Внутри зоны устойчивости отклонение тоже может достигнуть апертуры, если ион входит далеко от оси или при неблагоприятной фазе.</p>
+
+      <h4>2.3. Энергия иона и число периодов ВЧ-поля</h4>
+      <p>Для иона с осевой кинетической энергией E и массой m скорость определяется через отношение энергии к энергии покоя. Обе энергии выражаются в одинаковых единицах. На малых энергиях скорость близка к √(2E/m). При длине стержней 300 мм и частоте 1,2 МГц ион с m/z 100 и энергией 10 эВ успевает пройти около 82 периодов ВЧ. Ручная настройка в 3D относится к однозарядному иону с m/z 100. В опыте с азотом масса однозарядного иона ¹⁴N₂⁺ постоянна. Меняется настройка фильтра от m/z 26 до 30. Для заданного значения M параметры a и q иона равны 0,22·M/(m/z) и 0,69·M/(m/z).</p>
+      <div class="eq-box">δ = E / (mc²)
+v<sub>z</sub> = c·√(δ(δ + 2)) / (1 + δ)
+n = f·L / v<sub>z</sub>
+ξ<sub>max</sub> = π·n</div>
+      <p>Быстрый (высокоэнергетичный) ион проходит фильтр за меньшее число периодов ВЧ-поля — это снижает эффективное разрешение по массам (реальный компромисс между чувствительностью/скоростью и разрешением через энергию источника). Классический инженерный предел разрешающей способности M<sub>макс</sub> ≈ n²/12,25 выводится в журнале операций рядом с разрешением, фактически измеренным на смоделированном пике.</p>
+
+      <h4>2.4. Пучок ионов и коэффициент пропускания</h4>
+      <p>Для пучка рассчитываются 60 траекторий. У каждой начальной координаты разброс составляет ±0,06 радиуса апертуры, у каждой нормированной скорости — ±0,04. Начальная фаза равномерно распределена от 0° до 360°. Генератор mulberry32 воспроизводит один и тот же набор при повторном пуске. Пропускание — доля ионов, прошедших весь фильтр без выхода за границу апертуры.</p>
+
+      <h4>2.5. Вакуумная система: давление и рассеяние ионов на остаточном газе</h4>
+      <p>Квадрупольный масс-фильтр работоспособен только в глубоком вакууме (обычно &lt;10⁻⁵ Торр). Модель рассеяния использует инженерную оценку средней длины свободного пробега молекулы газа:</p>
+      <div class="eq-box">λ[см] ≈ 5·10⁻³ / P[Торр] (воздух/N₂, комнатная температура)</div>
+      <p>Число столкновений иона с остаточным газом на длине пролёта L (камера источника → фильтр → детектор, берётся из геометрии 3D-модели):</p>
+      <div class="eq-box">N<sub>соуд</sub> = L / λ(P)</div>
+      <p>Столкновение уводит ион с траектории (рассеяние на угол/потерю энергии, не описываемую детерминированными уравнениями Матьё), поэтому вероятность беспрепятственного пролёта убывает экспоненциально (аналог закона Бугера-Ламберта для потока частиц через рассеивающую среду):</p>
+      <div class="eq-box">пропускание по вакууму = e<sup>−N<sub>соуд</sub></sup></div>
+      <p>Множитель 1/(1+Nсоуд) используется как показатель дополнительного джиттера траекторий при расчёте формы пика, а не как отдельная заданная пользователем разрешающая способность.</p>
+
+      <div class="eq-box">множитель джиттера = 1 / (1 + Nсоуд)</div>
+      <p>Вероятность пролёта зависит от давления и фактической длины траектории. Формула приведена для воздуха/N₂ при комнатной температуре; она не описывает точные сечения столкновений ионных продуктов с He. Вакуумная сеть ввода рассчитывается отдельно.</p>
+
+
+      <h4>2.6. Слой физических единиц: напряжения на стержнях и предел генератора</h4>
+      <p>Безразмерная рабочая точка (a, q) для каждой массы пересчитывается в фактические напряжения на стержнях прибора (f = 1,2 МГц — проектное значение, r₀ — из геометрии 3D-модели):</p>
+      <div class="eq-box">V = q·m·ω²·r₀² / (4·e) (ВЧ-амплитуда, 0-пик)
+U = a·m·ω²·r₀² / (8·e), ω = 2πf</div>
+      <p>Требуемые V и U для каждого иона выводятся в журнале операций. Если ВЧ-амплитуда превышает предел генератора (6 кВ, 0-пик), масса физически недостижима для прибора при данной геометрии и частоте — пик не регистрируется, а интерфейс выводит предупреждение. Это воспроизводит реальное инженерное ограничение верхней границы диапазона масс квадруполя: расширить диапазон можно, снизив частоту или уменьшив r₀, — ценой разрешения.</p>
+      <p>Геометрия 3D-модели физически согласована с расчётом: ось каждого стержня отстоит от оси прибора на r₀ + r, так что поверхность стержня касается вписанной апертуры радиуса r₀, а радиус круглого стержня по умолчанию r = 1,1468·r₀ — классическое значение, при котором круглые стержни наилучшим образом приближают идеальное гиперболическое поле. Шум детектора моделируется как сумма постоянной электронной базовой линии и дробового (пуассоновского) шума, растущего как корень из сигнала, — как в реальном тракте вторично-электронного умножителя.</p>
+
+      <h4>2.7. Диаграмма устойчивости на панели симулятора</h4>
+      <p>Панель «Диаграмма устойчивости Матьё (a–q)» строит первую зону устойчивости по классическим разложениям характеристических кривых уравнения Матьё (b₁ — граница x-устойчивости, −a₀ — граница y-устойчивости), линию сканирования прибора a/q = 2U/V = const и фактическое окно пропускания на ней (красный отрезок, вычисляется численным интегрированием траекторий, а не по аппроксимации границ). Развёртка спектра по массам — это движение рабочей точки каждого иона вдоль этой линии: пик регистрируется, пока точка находится внутри окна. Наклон линии (ползунок «линия сканирования») управляет компромиссом «чувствительность ↔ разрешение» — диаграмма перестраивается в реальном времени вместе со спектром.</p>
+
+      <h4>2.8. Изотопное распределение</h4>
+      <p>Свёртка табличных изотопов выполняется с сеткой 10⁻⁶ u. Слабые линии, включая D, сохраняются; потерянная вероятность и ограничение бюджета записаны в метаданных. База элементов неполна. Привязка спектра по заданной массе частицы остаётся учебной; точные изотопные отношения требуют калибровки и учёта дискриминации масс.</p>
+      <h3>3. Источник ионизации</h3>
+      <p>Физическая базовая сборка A использует вакуумный EI-источник. В расчёте доступны условный молекулярный ион EI, учебное протонирование либо только заданные ионы. Условный M⁺ не воспроизводит EI-фрагментацию и не гарантирует наличие молекулярного пика. Модель источника отделена от осевой энергии ионов.</p>
+      <h3>4. Конструктор пользовательских химических систем</h3>
+      <p>Помимо трёх встроенных демонстрационных систем можно собрать произвольную: список частиц (масса, заряд, роль реагента или продукта, эффективность ионизации для нейтралов), список стадий (стехиометрия, константа скорости k, энергия активации Eₐ), время расчёта, а также температуру и давление в камере масс-спектрометра по умолчанию. Собранные системы хранятся в браузере, на этом же компьютере и без передачи данных в сеть; их можно открыть, отредактировать или безвозвратно удалить с подтверждением через панель «Мои сохранённые системы».</p>
+
+<h3>5. Базовая конфигурация A</h3>
+<p>Газовый и термодесорбционный ввод: атмосферный инжектор → натекатель → нагретая линия с NC-клапаном DH → капилляр EI-источника → электростатическая линза → квадруполь → детектор. Гелий служит инертным носителем, избыток отводится через обводную линию. Поперечный магнит в базовую сборку не входит.</p>
+<p>Нагреватель QX-H40: Ø4×16 мм, 24 В, 40 Вт. Трубка имеет наружный диаметр 6,35 мм и просвет 4,572 мм; длина линии согласуется с фактической осевой геометрией. Нагрев перехода составляет 25 Вт, отдельный нагрев горячего клапана — 60 Вт.</p>
+<p>DH опирается на площадку со сквозным отверстием, стойку и консоль, закреплённую на лонжероне. Привод замкнут торцевыми крышками; штуцеры имеют открытые просветы. Рубашка линии заканчивается у соединений клапана. Внутренний механизм коммерческого клапана изображён функционально, не как заводской производственный CAD.</p>
+<p>Центральная осевая цепочка составляет 471 мм: корпус фильтра 324 мм, два сильфона по 39 мм и две камеры по 34,5 мм. Мировые габариты Lz/Wx/Hy в режиме «Обучение» относятся к выбранному объекту; боковой клапан и сервисное пространство учитываются отдельно.</p>
+<h3>6. Вакуумная и тепловая динамика</h3>
+<div class="eq-box">Vᵢ·dPᵢ/dt = Qᵢ − SᵢPᵢ + ΣCᵢⱼ(Pⱼ−Pᵢ)</div>
+<p>После дозатора рассчитываются четыре объёма: линия, источник, анализатор и детектор. Проводимость линии согласуется с 3D-геометрией; свободные объёмы, межкамерная проводимость, фон и S(P) задаются сценарно. Решение проверяется по стационарному состоянию и газовому балансу; при Kn &lt; 10 молекулярная модель признаётся неприменимой.</p>
+<p>Тепловая модель включает блок, переход и горячий клапан с проектными теплоёмкостями 27, 40 и 200 Дж/К. Мощности ограничены 40, 25 и 60 Вт, сумма — 65 Вт: печь и переход в приоритете, клапан получает остаток бюджета (прогрев до готовности около 18 мин). RK4 тепловой пары использует шаг не более 0,25 с; состояние клапана рассчитывается отдельно. Пространственная температура и температура пробы не отождествляются с температурой блока.</p>
+<h3>7. Управление и загрузка пробы</h3>
+<p>Автомат состояний: OFF → WARMING → READY → RUNNING; нарушение условий переводит модель в FAULT. Напуск разрешается после прогрева трёх зон и проверки вакуума. Отказ закрывает клапаны, снимает нагрев и ВН; восстановление сигнала не отменяет ручной сброс.</p>
+<p>Твёрдая проба опускается в полой кювете с дном на штоке; рукоятка остаётся выше головки. Загрузочное уплотнение сменяется направляющим уплотнением штока. Жидкость и газ вводятся шприцами с одинаковой полой иглой, разными просветами цилиндра и перемещаемым поршнем. Напуск во время загрузки закрыт.</p>
+<p>Анимация представляет последовательность операций атмосферного инжектора, не вакуумный шлюз B. После ввода включается разрешённый напуск; при завершении возвращаются исходная видимость и уплотнение. Стрелки обозначают направление, не измеренные расход и концентрацию; рабочий участок анимации ускорен в пять раз.</p>
+<p>Питание нагрева и автоматики: MEAN WELL LRS-100-24, 24 В, 4,5 А, 108 Вт. Нагрев ограничен общим бюджетом 65 Вт (72,2 Вт при сопротивлении нагревателей −10 %), автоматика и логика генератора — 21,3 Вт; сумма 93,5 Вт, запас 15,5 %. Насосы и ВН имеют отдельные блоки питания. Независимая температурная отсечка DH задана на 210 °C при опубликованном пределе 220 °C.</p>
+<h3>8. Паспортный реестр и данные</h3>
+<p>Справочный набор использует HiPace 80 DN 63 CF: S(He) = 58 л/с, PKR 251 с N₂-калибровкой и специальный QX-H40. Поправка PKR для чистого He около 5,9 применима только в указанной линейной области. Постоянная S(P) является номинальным приближением, не измеренной кривой; температурный предел QX-H40 задан изготовителю, но не подтверждён заводской приёмкой.</p>
+<p>Паспортная S(P) интерполируется линейно по lg(P) без экстраполяции. Эффективная быстрота через порт равна (1/S + 1/C)⁻¹. Автозаполнение задаёт расход пробы 0,003 sccm, общий расход гелия 1 sccm и быстроту откачки 58 л/с. Оно добавляет справочные значения только в пустой паспорт и сохраняет таблицу измерений.</p>
+<h3>9. Обработка результатов и графики</h3>
+<p>Редактор обрабатывает шкалу масс, FWHM, повторность, известные добавки, калибровочные точки, холостые пробы и перенос. Пустая ячейка не равна нулю; изменение числа вызывает повторный расчёт. Измерения пользователя и справочные расчётные значения имеют разные отметки происхождения.</p>
+<div class="eq-box">s² = Σ(xᵢ−x̄)²/(n−1); RSD = 100·s/x̄; LOD = 3,3·s_blank/b; LOQ = 10·s_blank/b</div>
+<p>Калибровка использует невзвешенный МНК; LOD/LOQ требуют положительного наклона и разрешённой дисперсии независимых холостых проб. Начальные критерии: ошибка массы ≤0,1 u, FWHM ≤1 u, RSD ≤5% при ≥6 повторах, извлечение 80–120%, перенос ≤0,1% сильной пробы и ниже порога для слабой.</p>
+<p>Графики строятся по корректным заполненным данным и выгружаются в PNG с осями, единицами и легендой. Excel сохраняет правое выравнивание чисел. Выключение инженерной проверки скрывает вложенные настройки без удаления значений.</p>
+<h3>10. Трёхмерная модель и выгрузки</h3>
+<p>Пролёт иона. В списке «Внутренние соединения» выберите «Пролёт между стержнями», а в поле «Ион в фильтре» выберите «Опыт с ¹⁴N₂⁺ · 10 эВ». Сравните настройки фильтра 28 и 29. В первом случае ион проходит все 300 мм. Во втором он достигает границы апертуры раньше. Перемещайте ползунок положения сечения и следите за расстоянием от иона до оси. В обоих опытах масса и энергия иона одинаковы.</p>
+<p>Ввод A. Выберите газовую пробу азота. Во «Внутренних соединениях» откройте «Механизм манометра He». Установите на входном приборе HP показание 150 бар и включите «Показать циферблат». На красной шкале это 15 МПа. В режиме «Игла дозатора гелия A» сравните зазор при двух крайних положениях иглы. Эти ползунки служат только для осмотра. После возврата к виду «Вся сборка» восстановятся показания приборов. Если цикл шёл, он продолжится.</p>
+<p>Ввод C. В разделе «Внутренние соединения» выберите капилляр или скиммер. В разрезе видны канал, кварцевая стенка, графитовое уплотнение и посадка выходного сопла. Включите инженерную проверку в настройках и измените диаметр канала от 0,05 до 0,30 мм. Наружный диаметр трубки остаётся 0,375 мм. Программа пересчитает газовую нагрузку и давления. При нулевом расходе раствора доступен расчёт для сухого газа.</p>
+<p>Ввод D. При остановленном приборе мишень опускают через верхний люк в направляющие держателя. После закрытия крышки ячейку откачивают совместно с источником. Импульс лазера проходит через боковое окно и попадает на мишень. Часть нейтральных частиц факела проходит по прямому каналу к источнику электронного удара. Масс-фильтр разделяет образовавшиеся ионы по m/z. Анимация показывает порядок операций. Выход абляции и время достижения рабочего давления требуют данных конкретного прибора.</p>
+<p>Виды «Спереди», «Сбоку» и «Изо» вписывают видимую сборку в окно. В режиме «Обучение» наведите курсор на деталь, чтобы увидеть её название и размеры. Ползунок разноса раскрывает сборку и показывает выноски. Секущая плоскость открывает внутренние каналы, посадочные места и держатели проб. Положение камеры запоминается отдельно для каждого ввода. Разнос и секущая плоскость сохраняются между сеансами. Роторы насосов и вентилятор блока показаны в движении во время цикла и в течение 15 с после запуска симуляции.</p>
+<p>Кнопка «Скачать даташиты агрегатов» сохраняет HTML-файл по текущей конфигурации: подобранные насосы, клапаны, вакуумметр, редукторы и источники питания с количеством, местом в установке, выпиской характеристик, обоснованием выбора и ссылками на листы данных и руководства изготовителей. Перед заказом сверяйте актуальные ревизии документов.</p>
+<h3>11. Краткое руководство пользователя</h3>
+<p>На вкладке «Симулятор» выберите химическую систему или создайте свою кнопкой «Своя реакция…». Задайте начальные концентрации, константы скорости, температуру и параметры квадруполя. Нажмите «Запустить симуляцию», чтобы обновить графики.</p>
+<p>Кнопка «Скачать XLSX» сохраняет кинетику, условия расчёта, спектр, список ионов и состав пробы на отдельных листах. Если вы изменили исходные данные, запустите расчёт заново. Кнопки под графиками сохраняют изображения.</p>
+<p>Прибор. На вкладке «3D-модель» кнопки «Спереди», «Сбоку» и «Изо» вписывают установку в окно; мышь вращает, сдвигает и приближает вид. В списке «Внутренние соединения» можно отдельно рассмотреть узел со снятыми крышками, оставить только проводку и контакты и затем вернуться к виду «Вся сборка». Внутри покупных блоков показана учебная компоновка. Меню «Фон» меняет освещение ангара или включает сетку с шагом 25 мм. Кнопка «Обучение» включает подсказки: наведите курсор на деталь, чтобы увидеть её название и назначение. Ползунок разноса раздвигает сборку по узлам и подписывает каждый видимый узел выноской, флажок «Продольный разрез (секущая плоскость)» открывает внутреннее устройство.</p>
+<p>Ввод пробы. На вкладке «3D-модель» выберите A, B, C или D в панели «Модуль ввода проб» и нажмите «Запустить цикл ввода». Состояние под кнопками показывает текущую операцию. «Пауза» позволяет рассмотреть положение пробы, «Остановить цикл» возвращает сборку в исходное состояние. Условия допуска для вводов A, B и C можно проверить в разделе «Инженерная проверка ввода» на вкладке «Настройки».</p>
+<p>Документы. Кнопка «Скачать даташиты агрегатов» сохраняет листы данных покупных изделий текущей конфигурации с габаритами по чертежам изготовителей и ссылками на документы.</p>
+<p>Если поле подсвечено, проверьте указанные рядом пределы и шаг. Для ввода B или C исправьте параметры в настройках, прежде чем запускать цикл. На слабом компьютере включите «Оптимизацию для слабых устройств» на вкладке «Настройки». Если окно 3D опустело и появилось сообщение о потере графического контекста, дождитесь восстановления или нажмите «Пересоздать 3D-сцену»; данные расчёта при этом сохраняются. Кнопка «Восстановить сохранённый сеанс» возвращает последний автоматически сохранённый сеанс, «Сброс» — исходные настройки.</p>
+
+    </div>
+  </div>
+
+  <div class="page page-full" id="page-about" tabindex="0"><div class="page-full-inner">
+<h2>О проекте</h2>
+<p class="lead">QUADREX моделирует кинетику реакций, движение ионов и работу квадрупольного масс-фильтра. В трёхмерной сборке можно проследить загрузку и путь пробы от одного из четырёх вводов до источника. Спецификация описывает расчётные параметры и пределы моделей. Эффективность ионизации ESI/APCI и выход лазерной абляции в расчёт не входят.</p>
+<h3>Состав комплекса</h3>
+<div class="feature-grid"><div class="feature-card"><h4>Кинетика РК4/ROS2</h4>
+<p>Адаптивное интегрирование стехиометрических систем с контролем локальной ошибки, температуры и отбора.</p>
+</div><div class="feature-card"><h4>Физика квадруполя</h4>
+<p>Траектории Матьё, акцептанс, осевой пролёт, численная форма пиков и ограничения ВЧ-напряжения.</p>
+</div><div class="feature-card"><h4>Ввод A и вакуумная сеть</h4>
+<p>Три тепловые зоны, четыре вакуумных объёма и общий автомат разрешения напуска.</p>
+</div><div class="feature-card"><h4>Параметрическая 3D-сборка</h4>
+<p>Рассмотрите загрузку пробы и пролёт иона, проследите каналы в разрезе и путь проводов до клемм. Для фланцев проверен осевой ход крепежа. Доступ инструмента зависит от порядка сборки.</p>
+</div><div class="feature-card"><h4>Аналитические данные</h4>
+<p>Повторность, добавки, калибровка, холостые пробы и перенос с сохранением происхождения данных.</p>
+</div><div class="feature-card"><h4>Графики и экспорт</h4>
+<p>PNG, Excel, даташиты подобранных агрегатов и локальное сохранение настроек, измерений, пользовательских систем и положения камеры.</p>
+</div></div><h3>Назначение и границы применимости</h3>
+<p>Комплекс предназначен для исследования моделей, обучения и подготовки инженерных решений. Базовый EI-ввод охватывает газы и вещества, доступные испарению или термодесорбции без неприемлемого изменения состава. Универсальность для любых матриц и точные изотопные отношения не заявляются. Численные проверки модели не заменяют испытаний: герметичность, прочность, чистота пробы и аналитические характеристики подтверждаются только на приборе.</p>
+<h3>Локальная обработка</h3>
+<p>Расчёты выполняются в браузере на JavaScript. Реакции и измерения обрабатываются локально; приложение не отправляет их на внешние серверы. Сборка dist/control_panel.html предназначена для автономного запуска.</p>
+</div></div>
+
+  <div class="page page-full" id="page-settings">
+    <div class="page-full-inner">
+      <h2>Настройки</h2>
+      <p class="lead">Внешний вид интерфейса и параметры рендеринга 3D-модели. Все настройки сохраняются локально в браузере и применяются автоматически при следующем запуске.</p>
+
+<section class="settings-card inlet-engineering" id="inletEngineering">
+<div class="settings-card-head inlet-card-head"><span class="inlet-title-group"><span class="settings-icon inlet-icon">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M9 3h6M10 3v5.2L4.8 17.5A2.4 2.4 0 0 0 7 21h10a2.4 2.4 0 0 0 2.2-3.5L14 8.2V3" stroke="var(--amber)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.6 14.5h8.8" stroke="var(--amber)" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </span><span class="settings-card-title inlet-heading">Инженерная проверка ввода<button id="inletHelpBtn" type="button" class="inlet-help" aria-label="Справка по инженерной проверке" aria-haspopup="dialog">?</button></span></span><label class="switch inlet-master" title="Включить пользовательские параметры"><input id="inletApply3d" type="checkbox" role="switch" aria-label="Инженерная проверка ввода" aria-controls="inletSafetyPanel" aria-expanded="false"><span class="track" aria-hidden="true"><span class="thumb"></span></span></label></div>
+<div id="inletSafetyPanel" class="inlet-body" hidden inert><label class="bc-mode-select">Модуль ввода<select id="inletModuleSelect"><option value="A">A — EI</option><option value="B">B — вакуумный зонд</option><option value="C">C — ESI / APCI</option><option value="D">D — абляция твёрдой мишени</option></select></label>
+<p data-only-inlet="D" hidden class="inlet-note">Ячейка абляции и источник откачиваются совместно. Загрузка выполняется при остановленном приборе. В сценарии показана последовательность действий, время откачки и выход абляции определяются экспериментально.</p>
+<div id="bcEngineering" data-only-inlet="B C" hidden><p class="inlet-note">Задайте нагрузку выбранного модуля. Давления рассчитываются отдельно от газового ввода A.</p><div class="inlet-fields">
+<div class="field" data-only-inlet="B"><label for="bcSampleLoad">Газовыделение пробы, мбар·л/с</label><input id="bcSampleLoad" aria-describedby="bcAssessment" type="number" value="0.00001" min="0.0000001" max="0.01" step="0.0000001"></div>
+<div class="field" data-only-inlet="C"><label for="bcCapillary">Диаметр канала капилляра, мм</label><input id="bcCapillary" aria-describedby="bcAssessment" type="number" value="0.15" min="0.05" max="0.3" step="0.01"></div>
+<div class="field" data-only-inlet="C"><label for="bcLiquidFlow">Расход раствора, мкл/мин</label><input id="bcLiquidFlow" aria-describedby="bcAssessment" type="number" value="1" min="0" max="100" step="1"></div>
+<div class="field" data-only-inlet="C"><label for="bcRoughSpeed">Эффективная откачка, л/с</label><input id="bcRoughSpeed" aria-describedby="bcAssessment" type="number" value="0.8" min="0.01" max="1.72" step="0.01"></div></div><p id="bcAssessment" class="inlet-note" role="status"></p></div>
+<div id="aEngineeringFields" data-only-inlet="A"><p id="inletModeNote" class="inlet-note">Выключено. Для 3D используется стандартный режим.</p>
+<div class="inlet-actions"><button id="inletAutofill" class="mini-btn" type="button">Автозаполнение</button></div><p id="inletReferenceNote" class="inlet-note" role="status" hidden></p>
+<fieldset id="inletControls"><legend class="sr-only">Параметры ввода</legend><div class="inlet-fields"><div class="field inlet-adjust"><label for="inletTarget">Температура блока, °C</label><div class="inlet-stepper"><button type="button" data-step-input="inletTarget" data-step="-1" aria-label="Уменьшить значение">−</button><input id="inletTarget" type="number" value="200" min="40" max="200" step="1"><button type="button" data-step-input="inletTarget" data-step="1" aria-label="Увеличить значение">+</button></div><input id="inletTargetRange" data-mirror="inletTarget" type="range" min="40" max="200" step="1" value="200" aria-label="Температура блока, °C"></div><div class="field inlet-adjust"><label for="inletFlow">Расход пробы, sccm</label><div class="inlet-stepper"><button type="button" data-step-input="inletFlow" data-step="-1" aria-label="Уменьшить значение">−</button><input id="inletFlow" type="number" value="0.01" min="0" max="0.05" step="0.001"><button type="button" data-step-input="inletFlow" data-step="1" aria-label="Увеличить значение">+</button></div><input id="inletFlowRange" data-mirror="inletFlow" type="range" min="0" max="0.05" step="0.001" value="0.01" aria-label="Расход пробы, sccm"></div><div class="field inlet-adjust"><label for="inletTotalFlow">Общий расход He, sccm</label><div class="inlet-stepper"><button type="button" data-step-input="inletTotalFlow" data-step="-1" aria-label="Уменьшить значение">−</button><input id="inletTotalFlow" type="number" value="1" min="0.1" max="5" step="0.1"><button type="button" data-step-input="inletTotalFlow" data-step="1" aria-label="Увеличить значение">+</button></div><input id="inletTotalFlowRange" data-mirror="inletTotalFlow" type="range" min="0.1" max="5" step="0.1" value="1" aria-label="Общий расход He, sccm"></div><div class="field inlet-adjust"><label for="inletPump">Быстрота откачки, л/с</label><div class="inlet-stepper"><button type="button" data-step-input="inletPump" data-step="-1" aria-label="Уменьшить значение">−</button><input id="inletPump" type="number" value="80" min="1" max="200" step="1"><button type="button" data-step-input="inletPump" data-step="1" aria-label="Увеличить значение">+</button></div><input id="inletPumpRange" data-mirror="inletPump" type="range" min="1" max="200" step="1" value="80" aria-label="Быстрота откачки, л/с"></div><div class="field inlet-adjust"><label for="inletVolume">Объём источника, л</label><div class="inlet-stepper"><button type="button" data-step-input="inletVolume" data-step="-1" aria-label="Уменьшить значение">−</button><input id="inletVolume" type="number" value="0.15" min="0.01" max="2" step="0.01"><button type="button" data-step-input="inletVolume" data-step="1" aria-label="Увеличить значение">+</button></div><input id="inletVolumeRange" data-mirror="inletVolume" type="range" min="0.01" max="2" step="0.01" value="0.15" aria-label="Объём источника, л"></div></div>
+<details class="inlet-assessment" id="inletAdvanced"><summary>Дополнительные параметры</summary><p class="inlet-note">Здесь уточняются свойства откачки и перехода.</p><div class="inlet-fields"><div class="field inlet-adjust"><label for="networkConductance">Проводимость между камерами, л/с</label><div class="inlet-stepper"><button type="button" data-step-input="networkConductance" data-step="-1000" aria-label="Уменьшить значение">−</button><input id="networkConductance" type="number" value="80" min="0.001" max="160" step="0.001"><button type="button" data-step-input="networkConductance" data-step="1000" aria-label="Увеличить значение">+</button></div></div><div class="field inlet-adjust"><label for="networkLineFactor">Доля проводимости перехода</label><div class="inlet-stepper"><button type="button" data-step-input="networkLineFactor" data-step="-50" aria-label="Уменьшить значение">−</button><input id="networkLineFactor" type="number" value="1" min="0.001" max="1" step="0.001"><button type="button" data-step-input="networkLineFactor" data-step="50" aria-label="Увеличить значение">+</button></div></div><div class="field inlet-adjust"><label for="networkBackground">Газовая нагрузка камеры, мбар·л/с</label><div class="inlet-stepper"><button type="button" data-step-input="networkBackground" data-step="-1" aria-label="Уменьшить значение">−</button><input id="networkBackground" type="number" value="0.000001" min="0" max="0.001" step="0.000001"><button type="button" data-step-input="networkBackground" data-step="1" aria-label="Увеличить значение">+</button></div></div></div></details></fieldset>
+<p id="inletEditError" class="inlet-input-error" role="status"></p>
+<select id="inletFault" hidden aria-hidden="true" tabindex="-1"><option value="none">Нет отказа</option><option value="power">Потеря питания</option><option value="pump">Насос не готов</option><option value="pressure">Отказ вакуумметра</option><option value="temperature">Обрыв термодатчика</option><option value="stale">Устаревшие показания</option><option value="door">Открытый кожух</option></select>
+<div class="inlet-actions"><button id="inletPrepare" class="mini-btn inlet-primary" type="button">Проверить условия</button><button id="inletExport" class="mini-btn" type="button">Сохранить результат</button></div>
+<div id="inletSafetyState" class="inlet-status" role="status">Не проверен</div>
+<div id="inletFaultActions" hidden><p class="inlet-note">После восстановления условий блокировка снимается вручную.</p><div class="inlet-actions"><button id="inletRecover" class="mini-btn" type="button">Продолжить откачку</button><button id="inletReset" class="mini-btn" type="button">Снять блокировку</button></div></div>
+<dl class="inlet-values"><div><dt>Время</dt><dd id="inletTimeValue">—</dd></div><div><dt>Давление</dt><dd id="inletPressureValue">—</dd></div><div><dt>Блок</dt><dd id="inletBlockValue">—</dd></div><div><dt>Переход</dt><dd id="inletLineValue">—</dd></div><div><dt>Напуск</dt><dd id="inletValveValue">Закрыт</dd></div></dl>
+<details class="inlet-assessment"><summary>Оценка газовой нагрузки</summary><div id="inletEstimate" class="inlet-estimate"></div></details>
+<details class="inlet-assessment" id="inletNetwork"><summary>Давления по участкам</summary><div class="inlet-actions"><button id="networkCheck" class="mini-btn" type="button">Рассчитать давления</button><button id="networkExport" class="mini-btn" type="button">Сохранить таблицу</button></div><div id="networkStatus" class="inlet-status" role="status">Сеть не рассчитана</div><dl id="networkResult" class="inlet-values"></dl><h4 class="inlet-live-title">Текущий цикл</h4><dl id="networkLive" class="inlet-values"></dl></details>
+<details class="inlet-assessment" id="inletGraphs"><summary>Графики</summary><div class="inlet-actions"><button id="inletPlotBuild" class="mini-btn" type="button">Построить графики</button></div><div class="inlet-actions"><button type="button" class="mini-btn" data-plot-png="inletTrend" disabled>Температура: PNG</button></div><div class="chart-wrap inlet-temp-chart"><canvas id="inletTrend"></canvas></div><div class="inlet-legend"><span class="inlet-legend-block">Блок</span><span class="inlet-legend-line">Переход</span></div><div class="inlet-actions"><button type="button" class="mini-btn" data-plot-png="inletPressureTrend" disabled>Давление: PNG</button></div><div class="chart-wrap inlet-pressure-chart"><canvas id="inletPressureTrend"></canvas></div></details>
+<details id="analyticalValidation" class="inlet-assessment analytical-card">
+<summary>Обработка результатов испытаний A</summary>
+<p class="inlet-note">Таблицы заполняются расчётным набором A. Изменение ячейки сразу обновляет результат. Для вставки из Excel скопируйте числа без заголовков и нажмите Ctrl+V в первой ячейке нужной таблицы.</p>
+<div class="inlet-actions"><button id="analyticalImport" type="button" class="mini-btn">Загрузить данные</button><button id="analyticalTemplate" type="button" class="mini-btn">Скачать заполненную таблицу</button><button id="analyticalExport" type="button" class="mini-btn">Сохранить таблицу результатов</button></div>
+
+<p id="analyticalPasteStatus" class="inlet-note" role="status"></p>
+<input id="analyticalFile" aria-label="Загрузить данные" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+<div id="analyticalStatus" class="inlet-status" role="status">Данные испытаний не загружены.</div>
+<div id="analyticalResults" hidden></div>
+<div id="analyticalEditor"></div>
+<details id="analyticalPlots" class="inlet-assessment"><summary>Графики результатов</summary><div class="inlet-actions"><button id="analyticalPlotBuild" type="button" class="mini-btn">Построить графики</button></div><div class="inlet-actions"><button type="button" class="mini-btn" data-plot-png="analyticalCalibrationChart" disabled>Калибровка: PNG</button></div><div class="chart-wrap analytical-chart"><canvas id="analyticalCalibrationChart"></canvas></div><div class="inlet-actions"><button type="button" class="mini-btn" data-plot-png="analyticalRepeatChart" disabled>Повторность: PNG</button></div><div class="chart-wrap analytical-chart"><canvas id="analyticalRepeatChart"></canvas></div></details>
+<p class="inlet-note">В таблице результатов показаны значения и соответствие выбранным критериям.</p>
+</details>
+<details id="componentPassports" class="inlet-assessment analytical-card">
+<summary>Паспортные данные компонентов A</summary>
+<p class="inlet-note">Укажите модели компонентов и характеристики из их паспортов. Таблица насоса содержит давление в мбар и быстроту откачки He в л/с. Данные сохраняются в этом браузере.</p>
+<div id="passportFields" class="measurement-meta-fields"></div>
+<h4>Характеристика насоса He</h4><div class="measurement-scroll"><table class="measurement-table"><thead><tr><th>Давление, мбар</th><th>Быстрота откачки He, л/с</th><th>Действие</th></tr></thead><tbody id="passportCurveBody"></tbody></table></div>
+<div class="inlet-actions"><button id="passportAddRow" class="mini-btn" type="button">Добавить строку</button><button id="passportExport" class="mini-btn" type="button">Сохранить паспортную таблицу</button></div>
+<div id="passportStatus" class="inlet-status" role="status"></div><p id="passportMetrics" class="inlet-note"></p>
+</details>
+
+</div></div></section>
+<dialog id="inletHelp" class="inlet-help-dialog" aria-labelledby="inletHelpTitle"><h3 id="inletHelpTitle">Об инженерной проверке</h3><p>Инженерная проверка показывает, как заданные расход, откачка и температура влияют на нагрев и давление в тракте ввода. Условия напуска оцениваются по давлениям отдельных объёмов и режиму течения.</p><p>При включённой проверке параметры этой карточки используются в 3D; иначе применяется стандартный сценарий. После отказа напуск остаётся закрытым до восстановления безопасных условий и ручного сброса. Протокол содержит параметры, состояния и причины остановки.</p><button id="inletHelpClose" type="button" class="modal-close">Закрыть справку</button></dialog>
+<div class="settings-grid">
+
+        <div class="settings-card">
+          <div class="settings-card-head">
+            <div class="settings-icon">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4" stroke="var(--amber)" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="4.6" stroke="var(--amber)" stroke-width="1.8"/></svg>
+            </div>
+            <div>
+              <h3 class="settings-card-title" style="margin:0;">Тема оформления</h3>
+              <p class="settings-card-desc" style="margin-top:2px;">Тёмная — для работы в затемнённом помещении, светлая — при ярком освещении. Контраст текста подобран отдельно для каждой темы.</p>
+            </div>
+          </div>
+          <div class="theme-switch" id="themeSwitch" role="group" aria-label="Выбор темы">
+            <button class="theme-seg" id="themeDarkBtn" type="button" data-theme="dark">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z" fill="currentColor"/></svg>
+              Тёмная
+            </button>
+            <button class="theme-seg" id="themeLightBtn" type="button" data-theme="light">
+              <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="4.3" fill="currentColor"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+              Светлая
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <div class="settings-card-head">
+            <div class="settings-icon">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M3 5.5h8M7 3.2v2.3M5.4 5.5c.8 2.8 2.8 5.6 5.7 7.6M9.9 9.4c-1.2 2-3.3 4-6 5.5" stroke="var(--amber)" stroke-width="1.8" stroke-linecap="round"/><path d="M13.4 21l4.1-10.2L21.6 21M15 17.4h5" stroke="var(--amber)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div>
+              <h3 class="settings-card-title" style="margin:0;" id="language-title">Язык интерфейса</h3>
+              <p class="settings-card-desc" style="margin-top:2px;">Переводит интерфейс, документацию и системные сообщения на выбранный язык.</p>
+            </div>
+          </div>
+          <div style="display:flex; gap:10px; align-items:center;">
+            <!-- min(200px, 100%) вместо 200px: инлайновый стиль сильнее любого правила из
+                 styles.css (кроме !important), поэтому жёсткие 200px нельзя было поджать в
+                 разделе АДАПТИВ. На экране 320px списку остаётся 320 − поля .page-full-inner
+                 2×14 (нижняя граница clamp) − поля и рамка .settings-card 2×14+2 = 262px, то
+                 есть 200px влезают и min() возвращает те же 200px; предел нужен для режима для
+                 слабовидящих и для английского, где карточка сама становится уже списка. -->
+            <div class="select-wrap" style="display:inline-block;"><select aria-labelledby="language-title" id="p_lang" style="min-width:min(200px, 100%);"><option value="ru" selected>Русский</option><option value="en">English</option></select></div>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <div class="settings-card-head">
+            <div class="settings-icon">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z" stroke="var(--amber)" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.9" stroke="var(--amber)" stroke-width="1.8"/></svg>
+            </div>
+            <div>
+              <h3 class="settings-card-title" style="margin:0;">Версия для слабовидящих</h3>
+              <p class="settings-card-desc" style="margin-top:2px;">Увеличенный размер шрифта во всём интерфейсе, повышенная контрастность вторичного текста, увеличенные ползунки и более заметная обводка фокуса. Работает в обеих темах.</p>
+            </div>
+          </div>
+          <div class="settings-row" style="border-top:none; padding-top:0;">
+            <div>
+              <label for="a11yToggle" class="settings-row-label">Режим повышенной доступности</label>
+              <div class="settings-row-sub">Применяется мгновенно, без перезагрузки</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="a11yToggle"><span class="track"><span class="thumb"></span></span></label>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <div class="settings-card-head">
+            <div class="settings-icon">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" stroke="var(--amber)" stroke-width="1.7" stroke-linejoin="round" fill="rgba(var(--amber-rgb),.18)"/></svg>
+            </div>
+            <div>
+              <h3 class="settings-card-title" style="margin:0;">Оптимизация для слабых устройств</h3>
+              <p class="settings-card-desc" style="margin-top:2px;">Снижает разрешение теней, кратность пиксельной плотности и сглаживание в 3D-сцене. Полезно на ноутбуках без дискретной видеокарты и на мобильных устройствах.</p>
+            </div>
+          </div>
+          <div class="settings-row" style="border-top:none; padding-top:0;">
+            <div>
+              <label for="perfModeToggle" class="settings-row-label">Облегчённый режим 3D</label>
+              <div class="settings-row-sub">Пересоздаёт сцену при переключении</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="perfModeToggle"><span class="track"><span class="thumb"></span></span></label>
+          </div>
+          <div class="settings-row">
+            <div>
+              <label for="perfAutoToggle" class="settings-row-label">Автоопределение слабого устройства</label>
+              <div class="settings-row-sub">Включает облегчённый режим на мобильных устройствах и при доступных данных о четырёх или менее потоках процессора либо объёме памяти до 4 ГБ. Ручной возврат полной детализации отменяет автоподбор на таких устройствах.</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="perfAutoToggle" checked><span class="track"><span class="thumb"></span></span></label>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-label">Статус устройства</div>
+            <span class="settings-badge idle" id="deviceStatusBadge">оценка…</span>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <div class="settings-card-head">
+            <div class="settings-icon">
+              <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="13" rx="2" stroke="var(--amber)" stroke-width="1.7"/><path d="M8 21h8M12 17v4" stroke="var(--amber)" stroke-width="1.7" stroke-linecap="round"/><path d="M7 13l2.5-3.5L12 12l2-2.5L17 13" stroke="var(--cyan)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div>
+              <h3 class="settings-card-title" style="margin:0;">Рендеринг 3D-модели</h3>
+              <p class="settings-card-desc" style="margin-top:2px;">Тонкая настройка качества картинки. Тени также можно отключить прямо во вкладке «3D-модель».</p>
+            </div>
+          </div>
+          <div class="settings-row" style="border-top:none; padding-top:0;">
+            <label for="settingsShadowToggle" class="settings-row-label">Тени</label>
+            <label class="switch"><input type="checkbox" id="settingsShadowToggle" checked><span class="track"><span class="thumb"></span></span></label>
+          </div>
+          <div class="settings-row">
+            <label for="settingsAAToggle" class="settings-row-label">Сглаживание (antialiasing)</label>
+            <label class="switch"><input type="checkbox" id="settingsAAToggle" checked><span class="track"><span class="thumb"></span></span></label>
+          </div>
+          <div class="settings-row settings-row-stack">
+            <div>
+              <div class="settings-row-label">Плотность пикселей</div>
+              <div class="settings-row-sub">Во сколько раз плотнее пикселей экрана рисуется 3D-модель. Больше — чётче мелкие надписи, цифры шкал и тонкие кромки при приближении, но выше нагрузка на видеокарту; на гладких поверхностях и при включённом сглаживании разница небольшая. «Авто» — как у экрана, не больше 2×.</div>
+              <div class="settings-row-sub" id="pixelRatioNote"></div>
+            </div>
+            <div class="theme-switch px-switch" id="pixelRatioSwitch" role="group" aria-label="Плотность пикселей">
+              <button class="theme-seg" type="button" data-px="auto">Авто</button>
+              <button class="theme-seg" type="button" data-px="1">1×</button>
+              <button class="theme-seg" type="button" data-px="1.5">1,5×</button>
+              <button class="theme-seg" type="button" data-px="2">2×</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <div class="settings-card-head">
+            <div class="settings-icon">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M12 8v4l2.6 2.2" stroke="var(--amber)" stroke-width="1.8" stroke-linecap="round"/><path d="M4.5 11.2a7.8 7.8 0 1 1 1.1 5" stroke="var(--amber)" stroke-width="1.8" stroke-linecap="round"/><path d="M3.4 9.2l1.1 2.4 2.5-.9" stroke="var(--amber)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div>
+              <h3 class="settings-card-title" style="margin:0;">Автосохранение эксперимента</h3>
+              <p class="settings-card-desc" style="margin-top:2px;">Параметры эксперимента (реакция, концентрации, температура, режим квадруполя, конфигурация 3D-сцены) автоматически записываются при каждом изменении и восстанавливаются при следующем запуске. Данные хранятся только локально в браузере.</p>
+            </div>
+          </div>
+          <div class="settings-row" style="border-top:none; padding-top:0;">
+            <div>
+              <label for="autosaveToggle" class="settings-row-label">Автосохранение</label>
+              <div class="settings-row-sub">Запись выполняется при каждом изменении параметра</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="autosaveToggle" checked><span class="track"><span class="thumb"></span></span></label>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="mini-btn" id="restoreSessionBtn"><svg class="btn-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.2" stroke="currentColor" stroke-width="2.4" fill="none"/><path d="M12 7.4V12l3.4 2.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>Восстановить сохранённый сеанс</button>
+            <button class="mini-btn" id="resetSettingsBtn" title="Вернуть настройки к значениям по умолчанию"><svg class="btn-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18.9 12a6.9 6.9 0 1 1-2.02-4.88" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/><path d="M20.4 3.6l.3 5.6-5.6-.3 5.3-5.3Z" fill="currentColor"/></svg>Сброс</button>
+          </div>
+        </div>
+
+
+
+      </div>
+
+      <div class="settings-note">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"/><path d="M12 8v.01M12 11v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <div>Изменение облегчённого режима и сглаживания пересоздаёт 3D-сцену — состояние камеры и видимость деталей сохранятся, анимация полёта иона перезапустится. Плотность пикселей применяется сразу, без пересоздания сцены.</div>
+      </div>
+    </div>
+  </div>
+
+  <footer>Локальное вычислительное ядро. Данные не передаются в сеть. Интерфейс типа HMI/SCADA</footer>
+</div>
+
+<!-- Стопка уведомлений. role=status + aria-live=polite: экранный диктор дочитывает текущую фразу
+     и только потом произносит новое сообщение (assertive перебивал бы чтение параметров). -->
+<div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
+<div class="modal-overlay" id="builderOverlay" role="dialog" aria-modal="true" aria-labelledby="builderTitle">
+  <div class="modal-box">
+    <div class="modal-row" style="justify-content:space-between; border-bottom: 1px solid var(--border); padding-bottom: 16px;">
+      <h3 id="builderTitle">Конструктор химической системы</h3>
+      <button class="modal-close" id="closeBuilderBtn"><svg class="btn-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>Закрыть</button>
+    </div>
+
+    <!-- ДИСПЛЕЙ СБОРКИ. Поля конструктора показывают введённое, но не показывают, ЧТО из этого
+         получилось: сходится ли заряд в стадии, во что превратятся масса и заряд на шкале
+         прибора (m/z = m/|z|), пойдёт ли стадия вообще. Дисплей отвечает на это сразу, на
+         каждый набранный знак, и он же печатает предупреждение о невозможной реакции.
+         Заполняется из src/ui/reaction-builder.js (renderBuildDisplay) по списку замечаний из
+         src/ui/builder-check.js. Полей внутри нет намеренно: дисплей перерисовывается целиком,
+         и живой <input> внутри терял бы фокус на каждом знаке.
+         Блок липкий (position:sticky) — окно конструктора длинное, и при правке уравнений внизу
+         сводка обязана остаться на виду. Ниже 700px липкость снимается: там она съедала бы
+         половину экрана. Каждая переводимая фраза уходит в свой <span>: переводчик берёт
+         текстовый узел целиком, и фраза, склеенная с именем частицы, не совпала бы ни с одним
+         ключом словаря. -->
+    <div class="build-display" id="buildDisplay">
+      <div class="bd-head">
+        <span class="bd-title">Что собрано</span>
+        <span class="bd-state" id="bd_state" role="status" aria-live="polite"></span>
+      </div>
+      <div class="bd-species" id="bd_species"></div>
+      <div class="bd-eqs" id="bd_eqs"></div>
+      <div class="bd-spectrum-wrap" id="bd_spectrum"></div>
+      <div class="bd-flow" id="bd_flow"></div>
+      <div class="bd-warn" id="bd_warn"></div>
+    </div>
+
+    <!-- Общие настройки -->
+    <div class="modal-row">
+      <div style="flex:1; min-width:200px;">
+        <label for="b_name" style="font-size:11px; color:var(--text-dim); margin-bottom:4px; display:block;">Название системы</label>
+        <input type="text" id="b_name" placeholder="Например: Редокс-реакция Fe/Ce">
+      </div>
+      <div>
+        <label for="b_tmax" style="font-size:11px; color:var(--text-dim); margin-bottom:4px; display:block;">Время (t max), с</label>
+        <input type="number" id="b_tmax" value="0.05" step="0.001" min="0.001" max="600" style="width:100px;">
+      </div>
+      <div>
+        <label for="b_temperature" style="font-size:11px; color:var(--text-dim); margin-bottom:4px; display:block;">Температура по умолч., K</label>
+        <input type="number" id="b_temperature" value="298" step="1" min="250" max="420" style="width:100px;">
+      </div>
+      <div>
+        <label for="b_pressureExp" style="font-size:11px; color:var(--text-dim); margin-bottom:4px; display:block;" title="Степень 10, напр. -5 означает 1×10⁻⁵ Торр">Вакуум по умолчанию, 10<sup>x</sup> Торр</label>
+        <input type="number" id="b_pressureExp" value="-5" step="0.1" min="-7" max="-2" style="width:120px;">
+      </div>
+    </div>
+
+    <!-- Описание: отдельный раскрывающийся блок, чтобы длинный текст не ломал строку полей -->
+    <div class="desc-block" id="b_descBlock">
+      <button type="button" class="desc-toggle" id="b_descToggle" aria-expanded="false" aria-controls="b_descBody">
+        <span class="desc-toggle-sign" aria-hidden="true">+</span><span id="b_descToggleText">Добавить описание</span>
+      </button>
+      <div class="desc-body" id="b_descBody" hidden>
+        <label for="b_desc">Краткое описание</label>
+        <textarea id="b_desc" rows="4" maxlength="2000" placeholder="Описание того, что происходит..."></textarea>
+        <div class="desc-count"><span id="b_descCount">0</span> / 2000</div>
+      </div>
+    </div>
+
+    <!-- Блок частиц -->
+    <div class="modal-section">
+      <div class="group-title" style="border:none; font-size:13px;">Участвующие частицы (Вещества)</div>
+      <div class="group-desc" style="margin-bottom:16px;">Укажите все реагенты, интермедиаты и продукты. Обратите внимание: сумма зарядов слева и справа в уравнениях реакций должна сходиться.</div>
+
+      <div class="species-row-header">
+        <span style="flex:1; min-width:130px;">Элемент из списка</span>
+        <span style="flex:1; min-width:110px;">Название (Формула)</span>
+        <span style="width:80px;">Масса</span>
+        <span style="width:80px;">Заряд</span>
+        <span style="flex:1.2;">Роль по умолчанию</span>
+        <span style="width:34px;"></span> <!-- Место под кнопку удаления -->
+      </div>
+      <div id="builderSpeciesList"></div>
+
+      <!-- ДОБАВЛЕНИЕ ЧАСТИЦЫ. Готовый список всех 118 элементов стоит ровно там, где частицу
+           добавляют, — чтобы массу не набирали руками. Ручной ввод массы был главным источником
+           тихих ошибок: 55,8 вместо 55,845 уводит линию в спектре, а без поля formula ядро не
+           знает состав частицы и рисует одну линию вместо изотопной картины (isotopePattern в
+           src/core/engine.js). Выбор элемента даёт сразу и табличную массу IUPAC, и формулу.
+           Список собирает src/ui/periodic-table.js (periodicOptionGroups) и пересобирает его
+           при смене языка: подписи <option> и <optgroup> движок перевода не трогает. -->
+      <div class="species-add">
+        <button class="mini-btn" id="addSpeciesBtn">+ Добавить новую частицу</button>
+        <label class="species-add-pick">Готовый элемент
+          <div class="select-wrap"><select id="b_elementPick" title="Выберите элемент — частица добавится с табличной массой и формулой"></select></div>
+        </label>
+      </div>
+    </div>
+
+    <!-- Блок реакций -->
+    <div class="modal-section" style="background: var(--bg-panel);">
+      <div class="group-title" style="border:none; font-size:13px;">Уравнения реакций</div>
+      <div class="group-desc" style="margin-bottom:16px;">Настройте превращения. Коэффициент — это число молекул перед веществом. <b>k</b> — константа скорости.</div>
+      
+      <div id="builderReactionsList"></div>
+      
+      <button class="mini-btn" id="addReactionBtn"><svg class="btn-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>Добавить стадию реакции</button>
+    </div>
+
+    <div class="builder-error" id="builderError"></div>
+    <button class="run-btn" id="createSystemBtn" style="padding: 14px; font-size: 15px;">💾 Сохранить систему в базу данных</button>
+  </div>
+</div>
+
+<!-- Диалог подтверждения — замена браузерного confirm(). Нативное окно рисует движок: оно
+     приклеено к верхнему краю окна, не знает ни темы оформления, ни языка интерфейса и не
+     переводится словарями. Это окно стоит по центру и собрано из тех же деталей, что и
+     конструктор: .modal-overlay + .modal-box + .mini-btn.
+     Разметка статична, а тексты подставляет askConfirm() (src/ui/dom-utils.js) через
+     textContent — поэтому имя системы, которое печатает пользователь, экранировать не нужно.
+     Каждая переводимая фраза лежит в СВОЁМ текстовом узле (заголовок, пояснение, подписи
+     кнопок), а имя системы — в отдельном: trTextNode переводит узел целиком, и склеенная
+     с именем фраза в словарь не попала бы никогда. -->
+<div class="modal-overlay modal-center" id="confirmOverlay" role="dialog" aria-modal="true"
+     aria-labelledby="confirmTitle" aria-describedby="confirmSubject">
+  <div class="modal-box confirm-box">
+    <div class="confirm-head">
+      <span class="confirm-icon" id="confirmIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 4.2 21 19.4H3L12 4.2Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 9.6v4.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="16.7" r="1.15" fill="currentColor"/></svg></span>
+      <h3 id="confirmTitle">Подтвердите действие</h3>
+    </div>
+    <div class="confirm-subject" id="confirmSubject"></div>
+    <div class="confirm-note" id="confirmNote"></div>
+    <div class="confirm-actions">
+      <button type="button" class="mini-btn" id="confirmCancelBtn">Отмена</button>
+      <button type="button" class="confirm-ok" id="confirmOkBtn">Подтвердить</button>
+    </div>
+  </div>
+</div>
+
+<!-- Переключатель вкладок идёт ПЕРВЫМ и ни от чего не зависит: сбой любого другого файла
+     не должен запирать пользователя на текущей вкладке. Подробности — в самом файле. -->
+
+<script src="src/ui/tabs.js"></script>
+<script src="src/ui/select-focus.js"></script>
+<script src="src/core/reaction-db.js"></script>
+<script src="src/ui/dom-utils.js"></script>
+<script src="src/core/engine.js"></script>
+<script src="src/core/physics.js"></script>
+<script src="src/core/inlet-engineering.js"></script>
+<script src="src/core/inlet-flow.js"></script>
+<script src="src/core/vacuum-network.js"></script>
+<script src="src/core/inlet-network-model.js"></script>
+<script src="src/core/inlet-thermal.js"></script>
+<script src="src/core/inlet-control.js"></script>
+<script src="src/core/design-safety.js"></script>
+<script src="src/core/inlet-unified.js"></script>
+<script src="src/core/inlet-bc.js"></script>
+<script src="src/core/sample-programs.js"></script>
+<script src="src/core/analytical-validation.js"></script>
+<script src="src/core/parameter-history.js"></script>
+<script src="src/core/measurement-grid.js"></script>
+<script src="src/core/reference-data.js"></script>
+<script src="src/core/component-passports.js"></script>
+<script src="src/io/centered-xlsx.js"></script>
+<script src="src/io/user-tables.js"></script>
+<script src="src/ui/flow-diagram.js"></script>
+<script src="src/ui/slider-bindings.js"></script>
+<script src="src/viz/scientific-log.js"></script>
+<script src="src/viz/charts.js"></script>
+<script src="src/ui/inlet-safety.js"></script>
+<script src="src/ui/inlet-network.js"></script>
+<script src="src/ui/inlet-ux.js"></script>
+<script src="src/ui/analytical-validation.js"></script>
+<script src="src/ui/measurement-editor.js"></script>
+<script src="src/ui/component-passports.js"></script>
+<script src="src/ui/engineering-plots.js"></script>
+<script src="src/io/export.js"></script>
+<script src="src/io/datasheets.js"></script>
+<!-- Справочник элементов идёт ПЕРЕД конструктором: конструктор берёт из него готовые частицы.
+     Сам файл при загрузке ничего не рисует и ни от чего не зависит. -->
+<script src="src/ui/periodic-table.js"></script>
+<!-- Правила «реакция невозможна» — тоже перед конструктором и тоже без разметки: на входе
+     состояние конструктора, на выходе список ошибок и предупреждений. Дисплей показывает его
+     живьём, кнопка сохранения берёт первую ошибку. -->
+<script src="src/ui/builder-check.js"></script>
+<script src="src/ui/reaction-builder.js"></script>
+<script src="src/model3d/scene.js"></script>
+<script src="src/model3d/assembly-config.js"></script>
+<script src="src/model3d/vector-glyphs.js"></script>
+<script src="src/model3d/csg.js"></script>
+<script src="src/model3d/connections.js"></script>
+<script src="src/model3d/internals/tc110.js"></script>
+<script src="src/model3d/internals/cabinet.js"></script>
+<script src="src/model3d/internals/gauge.js"></script>
+<script src="src/model3d/internals/mvp.js"></script>
+<script src="src/model3d/inspection.js"></script>
+<script src="src/model3d/flight-view.js"></script>
+<script src="src/model3d/internals/boards.js"></script>
+<script src="src/model3d/internals/inlets.js"></script>
+<script src="src/model3d/internals/hv.js"></script>
+<script src="src/model3d/internals/valves.js"></script>
+<script src="src/model3d/internals/thermal.js"></script>
+<script src="src/model3d/internals/loom.js"></script>
+<script src="src/model3d/internals/cords.js"></script>
+<script src="src/model3d/internals/power.js"></script>
+<script src="src/model3d/purchased.js"></script>
+<script src="src/model3d/inlet-refractory.js"></script>
+<script src="src/model3d/inlet-modules.js"></script>
+<script src="src/model3d/hangar.js"></script>
+<script src="src/model3d/assembly.js"></script>
+<script src="src/model3d/units/registry.js"></script>
+<script src="src/model3d/units/mounts.js"></script>
+<script src="src/model3d/units/acceptance.js"></script>
+<script src="src/model3d/units/housing.js"></script>
+<script src="src/model3d/units/turbo.js"></script>
+<script src="src/model3d/units/backing-pump.js"></script>
+<script src="src/model3d/units/cabinet.js"></script>
+<script src="src/model3d/units/rf-feedthrough.js"></script>
+<script src="src/model3d/units/gauge.js"></script>
+<script src="src/model3d/units/bellows.js"></script>
+<script src="src/model3d/units/lens.js"></script>
+<script src="src/model3d/units/source-chamber.js"></script>
+<script src="src/model3d/units/inlet-a.js"></script>
+<script src="src/model3d/units/source-feedthroughs.js"></script>
+<script src="src/model3d/units/source-internals.js"></script>
+<script src="src/model3d/units/detector.js"></script>
+<script src="src/model3d/units/detector-internals.js"></script>
+<script src="src/model3d/units/baseplate.js"></script>
+<script src="src/model3d/units/nameplate.js"></script>
+<script src="src/ui/inlet-modules.js"></script>
+<script src="src/ui/sample-programs.js"></script>
+<script src="src/ui/settings.js"></script>
+<script src="src/ui/autosave.js"></script>
+<script src="src/ui/i18n-docs.js"></script>
+  <script src="src/ui/i18n-extra2.js"></script>
+  <script src="src/ui/i18n.js"></script>
+<script src="src/boot/startup.js"></script>
+
+<!-- Загрузка локальных библиотек в конце документа. Сборщик проверяет SHA-256 и встраивает оба файла. -->
+<!-- vendor:THREE -->
+<script src="assets/vendor/three.min.js"></script>
+<!-- /vendor:THREE -->
+<!-- vendor:XLSX -->
+<script src="assets/vendor/xlsx.full.min.js"></script>
+<!-- /vendor:XLSX -->
+</body>
+</html>

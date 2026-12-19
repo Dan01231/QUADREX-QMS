@@ -1,0 +1,52 @@
+{
+  "name": "quadrex-qms-desktop",
+  "version": "1.48.0",
+  "private": true,
+  "description": "Настольная версия симулятора QUADREX-QMS (Electron)",
+  "main": "main.js",
+  "scripts": {
+    "prepare:app": "node -e \"const fs=require('fs');fs.mkdirSync('app',{recursive:true});fs.copyFileSync('../dist/control_panel.html','app/control_panel.html');if(fs.existsSync('../dist/Images'))fs.cpSync('../dist/Images','app/Images',{recursive:true})\"",
+    "start": "npm run prepare:app && electron .",
+    "dist:win": "npm run prepare:app && electron-builder --win",
+    "dist:linux": "npm run prepare:app && electron-builder --linux AppImage",
+    "dist:mac": "npm run prepare:app && electron-builder --mac"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "27.0.0-alpha.17"
+  },
+  "build": {
+    "appId": "org.quadrex.qms",
+    "productName": "QUADREX-QMS",
+    "directories": {
+      "output": "dist-desktop"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "quadrex.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "fileOptions": {
+      "files": [
+        "main.js",
+        "app/**"
+      ]
+    }
+  },
+  "overrides": {
+    "node-gyp": {
+      "tar": "8.1.8"
+    }
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "author": "QUADREX-QMS contributors",
+  "license": "MIT"
+}
