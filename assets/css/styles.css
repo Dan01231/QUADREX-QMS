@@ -363,7 +363,10 @@
   .hint-pill{position:absolute; bottom:16px; right:16px; z-index:6;
     display:flex; flex-direction:column; align-items:flex-end; gap:6px;
     font-size:calc(11px * var(--hint-scale, 1)); color:var(--text-dim);}
-  .hint-pill:not(.open){pointer-events:none}
+  /* Пустое место слева от подсказки пропускает указатель к сцене и кнопкам. */
+  .hint-pill{pointer-events:none}
+  .hint-pill.open{width:min(calc(300px * var(--hint-scale, 1)), calc(50% - 21px))}
+  .hint-pill:not(.open) .hint-body{display:none}
   .hint-pill .hint-head{pointer-events:auto;display:flex; align-items:center; gap:6px;}
   .hint-pill .hint-toggle{background:var(--overlay-bg); border:1px solid var(--border); color:var(--text-dim);
     border-radius:8px; padding:7px 12px; font-size:calc(11px * var(--hint-scale, 1));
@@ -374,7 +377,7 @@
   .hint-pill.open .hint-toggle .chev{transform:rotate(180deg);}
   .hint-pill .hint-body{position:relative; background:var(--overlay-bg); border:1px solid var(--border);
     border-radius:8px; padding:9px 12px; color:var(--text-dim); line-height:1.55;
-    max-width:min(300px, calc(50% - 21px));
+    width:100%; box-sizing:border-box; pointer-events:auto; overflow-wrap:anywhere;
     max-height:0; overflow:hidden; opacity:0; padding-top:0; padding-bottom:0;
     transition:max-height .18s ease, opacity .15s ease, padding .18s ease;}
   .hint-pill.open .hint-body{max-height:40vh; overflow-y:auto; opacity:1; padding:9px 12px;}

@@ -504,6 +504,97 @@ window.QXSceneDraw = (function(){
     function dispose(){release();quad.geometry.dispose();shader.dispose();}
     return {begin,end,active:()=>active,release,dispose};
   }
-  return {create,prime,contactShade};
+  // Для быстрого вращения: обычный цветовой буфер и сглаживание по контрасту.
+  // Полноценный MSAA остаётся на основном буфере неподвижного кадра.
+  function orbitLayer(T,renderer,profile){
+    if(!['medium','high'].includes(profile.level) || !renderer.capabilities?.isWebGL2 ||
+       profile.hardPixels<4000000 || !renderer.getContext().getContextAttributes()?.antialias)return null;
+    const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,2);
+    scene.name='Сглаживание при движении';
+    const u={pic:{value:null},stepUV:{value:new T.Vector2()}};
+    const shader=new T.ShaderMaterial({
+      uniforms:u,depthTest:false,depthWrite:false,toneMapped:false,
+      vertexShader:`
+        varying vec2 at;
+        void main(){at=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+      fragmentShader:`
+        varying vec2 at;
+        uniform sampler2D pic;
+        uniform vec2 stepUV;
+        float light(vec3 c){return dot(c,vec3(.299,.587,.114));}
+        void main(){
+          vec4 c=texture2D(pic,at);
+          vec3 left=texture2D(pic,at-vec2(stepUV.x,0.)).rgb;
+          vec3 right=texture2D(pic,at+vec2(stepUV.x,0.)).rgb;
+          vec3 up=texture2D(pic,at+vec2(0.,stepUV.y)).rgb;
+          vec3 down=texture2D(pic,at-vec2(0.,stepUV.y)).rgb;
+          vec2 d=vec2(light(left)-light(right),light(down)-light(up));
+          float k=max(abs(d.x),abs(d.y));
+          if(k>.06){
+            vec2 v=vec2(-d.y,d.x)/k*.7*stepUV;
+            vec3 pair=.5*(texture2D(pic,at+v).rgb+texture2D(pic,at-v).rgb);
+            c.rgb=mix(c.rgb,pair,.66*smoothstep(.06,.21,k));
+          }
+          gl_FragColor=c;
+        }`
+    });
+    const quad=new T.Mesh(new T.PlaneGeometry(2,2),shader);
+    quad.frustumCulled=false;
+    scene.add(quad);
+    let buffer,failed=false,active=false;
+    function release(){
+      buffer?.dispose();buffer=null;active=false;u.pic.value=null;
+    }
+    function begin(allow){
+      active=false;
+      if(!allow||failed||renderer.getRenderTarget())return;
+      // Для обычного профиля до 1920 × 1080, для высокого до 2560 × 1440.
+      // Сохраняем один буфер между жестами и освобождаем при смене размера.
+      const {width:w,height:h}=renderer.domElement;
+      if(w<4||h<4||w*h>3686400)return;
+      try{
+        const resize=!buffer||w!==buffer.width||h!==buffer.height;
+        if(resize){
+          release();
+          buffer=new T.WebGLRenderTarget(w,h,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,
+            generateMipmaps:false,stencilBuffer:false,depthBuffer:true,encoding:renderer.outputEncoding});
+          u.pic.value=buffer.texture;
+          u.stepUV.value.set(1/w,1/h);
+        }
+        renderer.setRenderTarget(buffer);
+        if(resize){
+          const gl=renderer.getContext();
+          if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Orbit buffer');
+        }
+        active=true;
+      }catch(error){
+        renderer.setRenderTarget(null);
+        release();
+        if(!renderer.getContext().isContextLost()){
+          failed=true;
+          console.warn('Недоступен буфер сглаживания при движении',error);
+        }
+      }
+    }
+    function end(){
+      if(!active)return;
+      const clip=renderer.clippingPlanes;
+      try{
+        renderer.setRenderTarget(null);renderer.clippingPlanes=[];
+        renderer.render(scene,camera);
+      }finally{renderer.clippingPlanes=clip;}
+    }
+    function dispose(){release();shader.dispose();quad.geometry.dispose();}
+    function prepare(){
+      if(!renderer.compile||!profile.auto)return;
+      try{renderer.compile(scene,camera);}
+      catch(error){
+        failed=true;
+        console.warn('Недоступно сглаживание при движении',error);
+      }
+    }
+    return {begin,end,release,dispose,prepare,active:()=>active};
+  }
+  return {create,prime,contactShade,orbitLayer};
 })();
 window.__QX_DONE = (window.__QX_DONE || []).concat("src/model3d/scene-draw.js");

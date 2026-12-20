@@ -21,9 +21,12 @@ try {
     const page=await browser.newPage({viewport:{width:1200,height:800}});
     page.on('pageerror',e=>pageErrors.push(e.message));
     page.setDefaultTimeout(240000);
-    await page.addInitScript(()=>localStorage.setItem('quadrex.settings.v1',JSON.stringify({
-      theme:'light',pixelRatio:1,perfMode:true,perfAuto:false,shadows:false,aa:false,eduMode:false
-    })));
+    // Проверка фактуры литых головок A требует профиля с картой рельефа.
+    // Для обеих панелей nXDS6i проверяем печать при наименьшей плотности.
+    const quality=mode==='A'?'medium':'low';
+    await page.addInitScript(quality=>localStorage.setItem('quadrex.settings.v1',JSON.stringify({
+      theme:'light',pixelRatio:1,quality,perfMode:quality==='low',perfAuto:false,shadows:false,aa:false,eduMode:false
+    })),quality);
     await page.goto(process.env.QUADREX_TEST_URL||pathToFileURL(path.join(root,'index.html')).href);
     await page.evaluate(m=>{
       currentKey=m==='C'?'fe_ce_redox':m==='B'?'benzoic_desorption':'n2_ionization';
@@ -33,6 +36,7 @@ try {
     },mode);
     await page.locator('[data-page="page-3d"]').first().click();
     await page.waitForFunction(()=>window._qx3d?.getAssembly);
+    assert.equal(await page.evaluate(()=>_qx3d.qualityState().level),quality);
     await page.addStyleTag({content:'.viz3d-canvas-wrap > :not(canvas):not(:has(canvas)),.viz3d-tooltip,.viz3d-dim-label,.viz3d-labels,.viz3d-readout,#hintPill{visibility:hidden!important}'});
     const result=await page.evaluate(mode=>{
       const asm=_qx3d.getAssembly(), meshes=[];
@@ -118,6 +122,49 @@ try {
           if(hits(label,project(start),project(end)).length)throw Error('nXDS: клавишу перекрывает накладка '+role);
         }
       }
+
+      // Посадка панели и координаты отверстий ещё не гарантируют, что
+      // маркировка напечатана в нужном месте. Проверяем тёмную краску на
+      // реальных текстурах, с учётом разрешения и масштаба выбранного режима.
+      function panelPrinting(){
+        function ink(mesh){
+          const canvas=mesh.material.map.image,w=canvas.width,h=canvas.height;
+          const rgba=canvas.getContext('2d').getImageData(0,0,w,h).data,points=[];
+          for(let i=0;i<w*h;i++){
+            const k=i*4;
+            if(rgba[k]<85&&rgba[k+1]<85&&rgba[k+2]<90&&rgba[k+3]>200)
+              points.push([(i%w+.5)/w-.5,.5-(Math.floor(i/w)+.5)/h]);
+          }
+          return {w,h,points};
+        }
+        const symbols=feature('nxdsKeyCap').map(key=>{
+          const {w,h,points}=ink(key);
+          const x=points.map(p=>p[0]),y=points.map(p=>p[1]);
+          const dx=Math.abs(Math.max(...x)+Math.min(...x))/2;
+          const dy=Math.abs(Math.max(...y)+Math.min(...y))/2;
+          const span=Math.max(...x)-Math.min(...x);
+          return {key:key.userData.nxKey,w,h,dx,dy,span};
+        });
+        const {keys,lights}=QXConnections.scrollPanel;
+        const face=ink(feature('nxdsControlFace')[0]);
+        const marks=face.points.map(([x,y])=>[17.75*x,4.06*y]);
+        const underHardware=marks.filter(([x,y])=>
+          keys.some(k=>Math.hypot(x-k.u,y-k.v)<.601)||
+          lights.some(k=>Math.hypot(x-k.u,y-k.v)<.213)||
+          Math.abs(x+6.5)<1.107&&Math.abs(y)<.857||
+          Math.abs(x-1.4)<.682&&Math.abs(y+1.15)<.267||
+          Math.abs(x-5.5)<1.482&&Math.abs(y+1.1)<.482).length;
+        const printed=(u,v,w,h)=>marks.some(([x,y])=>Math.abs(x-u)<w/2&&Math.abs(y-v)<h/2);
+        const matches=[printed(-6.5,1.41,1.5,.35),printed(.14,-1.17,.6,.22),
+          printed(keys[4].u,-1.77,.8,.24),...[-1.17,-1.46,-1.75].map(v=>printed(-6.5,v,1.4,.22)),
+          ...lights.filter(l=>['power','auto','service','alarm'].includes(l.id))
+            .map(l=>printed(l.u,.94,.95,.76))];
+        const ok=symbols.length===5&&symbols.every(m=>m.dx<.06&&m.dy<.06&&m.span>.54&&m.span<.80)&&
+          underHardware===0&&matches.length===10&&matches.every(Boolean);
+        return {ok,symbols,underHardware,matches,width:face.w,height:face.h};
+      }
+      const printing=panelPrinting();
+      if(!printing.ok)throw Error('nXDS6i '+JSON.stringify(printing));
       const pipes=meshes.filter(o=>o.userData.part==='bcHose'&&o.userData.centerline);
       return pipes.map(o=>{
         const pts=o.userData.centerline.map(v=>V(...v));

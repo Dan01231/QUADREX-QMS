@@ -107,6 +107,7 @@ function* qxSceneSteps(container,incremental){
     powerPreference:profile.level==="low"?"low-power":"high-performance"});
   const graphics=window.QXGraphics?.attach(renderer,perf,profile);
   const contact=window.QXSceneDraw?.contactShade(THREE,renderer,profile);
+  const orbital=window.QXSceneDraw?.orbitLayer(THREE,renderer,profile);
   if(graphics)graphics.resize(container.clientWidth,container.clientHeight);
   else{
     renderer.setSize(container.clientWidth,container.clientHeight);
@@ -133,7 +134,7 @@ function* qxSceneSteps(container,incremental){
     const btn = document.createElement("button"); btn.type = "button"; btn.className = "mini-btn"; btn.id = "qxContextRestoreBtn"; btn.textContent = "Пересоздать 3D-сцену";
     listen(btn, "click", ()=>{ if(typeof reinit3D === "function") reinit3D(); });
     box.appendChild(h); box.appendChild(t); box.appendChild(btn); ctxBox.appendChild(box); container.appendChild(ctxBox); }   /* appendChild: стенд verify3d не знает append */
-  listen(renderer.domElement, "webglcontextlost", e=>{ e.preventDefault(); ctxState.lost = true; ctxState.count++; contact?.release(); ctxBox.style.display = "flex"; }, false);
+  listen(renderer.domElement, "webglcontextlost", e=>{ e.preventDefault(); ctxState.lost = true; ctxState.count++; contact?.release(); orbital?.release(); ctxBox.style.display = "flex"; }, false);
   listen(renderer.domElement, "webglcontextrestored", ()=>{ ctxState.lost=false;ctxBox.style.display="none";
     renderer.shadowMap.needsUpdate=true;
     if(hall&&scene3dBgId!=="basic")bindEnvironment(hall.reflection(renderer,true));
@@ -1919,6 +1920,11 @@ function* qxSceneSteps(container,incremental){
     bindEnvironment(hall.reflection(renderer));
   }
   yield 82;
+  // Компилируем до первого жеста, пока готовятся остальные материалы.
+  if(incremental && orbital && profile.auto){
+    orbital.prepare();
+    yield 83;
+  }
   if(incremental && window.QXSceneDraw?.prime)yield* QXSceneDraw.prime(THREE,scene,camera,renderer,assemblyGroup);
   yield 96;
 
@@ -2368,7 +2374,7 @@ function* qxSceneSteps(container,incremental){
   } };
   // Полный граф для тестов: включены скрытые дочерние объекты, численные вершины и материалы.
   window._qx3d.getAssembly=()=>assemblyGroup;
-  window._qx3d.qualityState=()=>graphics?{...graphics.status(),contactShadows:!!contact?.active()}:null;
+  window._qx3d.qualityState=()=>graphics?{...graphics.status(),contactShadows:!!contact?.active(),orbitLayer:!!orbital?.active()}:null;
   window._qx3d.drawState=()=>drawing ? {...drawing.stats} : null;
   let inspectionSnapshot=null,inspectionMaterials=new Map();
   // Временное сечение использует уже рассчитанные точки. Оно не меняет
@@ -2758,7 +2764,7 @@ function* qxSceneSteps(container,incremental){
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const pivotGeo = new THREE.SphereGeometry(0.14, 12, 12);
-  const pivotMat = new THREE.MeshBasicMaterial({color:SEL_COLOR, transparent:true, opacity:0});
+  const pivotMat = new THREE.MeshBasicMaterial({color:SEL_COLOR, transparent:true, opacity:0, depthWrite:false});
   const pivotDot = new THREE.Mesh(pivotGeo, pivotMat);
   scene.add(pivotDot);
   let pivotFadeT = 0;
@@ -4263,6 +4269,8 @@ function* qxSceneSteps(container,incremental){
       pivotFadeT = Math.max(0, pivotFadeT - dt*1.6);
       pivotMat.opacity = pivotFadeT*0.85;
     }
+    // Маркер центра вращения не участвует в затенении и экспорте кадра.
+    pivotDot.visible=pivotFadeT>0 && !shotPending;
 
     /* Стержни квадруполя: УБРАНА пульсация emissive по фазе ВЧ. Пульс
        0.2+0.25·|cos| на частоте смены кадров читался как МЕРЦАНИЕ стержней
@@ -4312,6 +4320,7 @@ function* qxSceneSteps(container,incremental){
     const catcher=hall?.catcher.material;
     try{
       drawing?.begin(camera,walking);
+      orbital?.begin(walking && profile.auto && graphics?.status().adaptive);
       if(contact){
         contact.begin(camera,shotPending || (!walking && !graphics?.status().moving && !playing && !explodeActive()));
         if(catcher)catcher.depthWrite=contact.active();
@@ -4324,6 +4333,7 @@ function* qxSceneSteps(container,incremental){
         if(catcher)catcher.depthWrite=false;
         contact.end();
       }
+      orbital?.end();
     }
     if(shotPending)saveFrame();
   }
@@ -4491,7 +4501,7 @@ function* qxSceneSteps(container,incremental){
     if(disposed)return;
     disposed=true;
     releaseShot();
-    contact?.dispose();
+    orbital?.dispose();contact?.dispose();
     drawing?.dispose();drawing=null;
     if(!wiringInspector?.active() && !inspectionSnapshot)camStoreWrite(window.QXInlets?.mode||"A",camState());
     cancelAnimationFrame(raf);

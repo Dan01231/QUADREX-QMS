@@ -839,14 +839,16 @@ QXConnections.stepper(stepGroup,motorRotor,pump,m=>{m.userData.inletModule=mode;
       };
       const screen=window.QXPurchased.labelMaterial('nxds6i-membrane-labels',17.75,4.06,(g,W,H)=>{
         g.fillStyle='#d3d6d5';g.fillRect(0,0,W,H);
-        g.setTransform(W/17.75,0,0,H/4.06,W/2,H/2);
+        // Сохраняем масштаб, выбранный для всей печати в QXPurchased.
+        // Начало локальных координат совпадает с центром лицевой пластины.
+        g.translate(W/2,H/2);g.scale(W/17.75,H/4.06);
         g.strokeStyle=g.fillStyle='#242b30';g.lineWidth=.048;
         g.lineCap='round';g.lineJoin='round';g.textAlign='center';g.textBaseline='middle';
         // Для текста задаём реальный кегль в пикселях холста. Шрифт меньше
         // 1 px до масштабирования даёт нестабильные метрики в браузерах.
         const print=(t,u,v,h)=>{
           g.save();
-          g.setTransform(1,0,0,1,W/2,H/2);
+          g.scale(17.75/W,4.06/H);
           g.font='bold '+(h*H/4.06)+'px Arial';
           g.fillText(t,u*W/17.75,-v*H/4.06);
           g.restore();
@@ -886,7 +888,7 @@ QXConnections.stepper(stepGroup,motorRotor,pump,m=>{m.userData.inletModule=mode;
           rubber,'nxdsKeyBezel',key,48);
         const cap=window.QXPurchased.labelMaterial('nxds-key-'+id,1.016,1.016,(g,W,H)=>{
           g.fillStyle=id==='run'?'#71b44b':id==='stop'?'#d23f43':'#e2e5e3';
-          g.fillRect(0,0,W,H);g.setTransform(W/2,0,0,H/2,W/2,H/2);
+          g.fillRect(0,0,W,H);g.translate(W/2,H/2);g.scale(W/2,H/2);
           g.strokeStyle=g.fillStyle='#20262a';g.lineWidth=.108;g.lineJoin='round';g.lineCap='round';
           const polygon=(...p)=>{g.beginPath();for(const [x,y]of p)g.lineTo(x,y);g.closePath();g.stroke();};
           if(id==='run'){
