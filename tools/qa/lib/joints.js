@@ -27,7 +27,7 @@
   const skipOf = o => { const s = tagOf(o, 'jointAudit'); return typeof s === 'string' && s.startsWith('skip') ? s : ''; };
   const FASTENER = /screw|bolt|stud|nut(?!rient)|washer|rivet/i, NOT_FASTENER = /thread|lead ?screw|crank|guideRod|shield|socket/i;
   const GASKET = /[Gg]asket|ORing|oRing|O-ring|o-ring|[Ss]eal(?!ed)/, NOT_GASKET = /tipSeal|scrollTip|bellows|sealant/i;
-  const FLANGE = /flange/i, NOT_FLANGE = /syringeFlange|weldStub|flangeless/i, DECOR = /socket|knob|handle|handwheel|marker|stencil|dial|label|print/i;
+  const FLANGE = /flange/i, NOT_FLANGE = /syringeFlange|weldStub|flangeless/i, DECOR = /socket(?!Screws)|knob|handle|handwheel|marker|stencil|dial|label|print/i;
 
   /* ---------- геометрия: ось (по нормалям торцов), радиус, высота, отверстия ---------- */
   const geoCache = new Map();
@@ -57,6 +57,53 @@
       }
     }
     return {axis,h,R,c:low.clone().lerp(high,.5),hex:n===6,rIn,type:g.type,holes:[]};
+  }
+  // У точёных болтов и гаек с фасками нет parameters.radialSegments.
+  // Для тел генератора fastener ось профиля — Y. Снимаем огибающую с
+  // треугольников до перехода в мировые координаты. Размеры из userData
+  // не подставляем: так проверка замечает и глухую гайку, и короткий стержень.
+  const turned = new WeakMap();
+  function turnedInfo(o){
+    const g=o.geometry, p=g.attributes.position;
+    if(!o.isInstancedMesh||g.type!=='BufferGeometry'||!p||g.index)return null;
+    if(turned.has(g))return turned.get(g);
+    const socket=o.userData.socketScrews;
+    const role=o.userData.fastener?.role;
+    // Старые кольца boltRing без маркировки содержат только головки.
+    if(!role&&!socket&&p.count!==24*8*3)return null;
+    const eps=1e-5,rows=new Map(),axis=new T.Vector3(0,1,0);
+    let lo=Infinity,hi=-Infinity,rIn=Infinity,R=0;
+    const envelope=new Map();
+    for(let i=0;i<p.count;i++){
+      const y=p.getY(i),x=p.getX(i),z=p.getZ(i),r=Math.hypot(x,z);
+      hi=Math.max(y,hi);lo=Math.min(lo,y);R=Math.max(R,r);rIn=Math.min(rIn,r);
+      rows.set(y,Math.max(rows.get(y)||0,r));
+      if(r>eps){
+        const a=Math.atan2(x,z)*12/Math.PI;
+        if(Math.abs(a-Math.round(a))>eps)return null;
+        const j=(Math.round(a)+24)%24;
+        envelope.set(j,Math.max(envelope.get(j)||0,r));
+      }
+    }
+    if(!(hi-lo>eps&&R>rIn&&envelope.size===24))return null;
+    const radii=Array.from({length:24},(_,i)=>envelope.get(i));
+    const apex=radii.indexOf(R),flat=R*Math.cos(Math.PI/6);
+    const hex=radii.every((r,j)=>Math.abs(r-flat/Math.cos(((j-apex+24)%4-2)*Math.PI/12))<eps);
+    const round=radii.every(r=>Math.abs(r-R)<eps);
+    if(!hex&&!round||!role&&!socket&&!hex)return null;
+    const info={axis,c:new T.Vector3(0,(lo+hi)/2,0),h:hi-lo,R,rIn,hex,type:g.type,holes:[],role};
+    if(socket){
+      // У цельного винта общая сетка. Торец опоры — первая ступень
+      // от цилиндрического стержня к головке большего диаметра.
+      const levels=[...rows].sort((a,b)=>a[0]-b[0]);
+      const step=levels.findIndex(([,r])=>r>R*.8);
+      if(!round||step<2)return null;
+      const y=levels[step][0],r=levels[step-1][1];
+      if(!(r>eps&&y-lo>2*r&&hi>y))return null;
+      info.socket={r,y,lo,hi};
+    }
+    turned.set(g,info);
+    return info;
   }
   function geoInfo(g){
     if(geoCache.has(g.uuid)) return geoCache.get(g.uuid);
@@ -120,7 +167,7 @@
     const W = new T.Matrix4();
     if(o.isInstancedMesh){ const M = new T.Matrix4(); o.getMatrixAt(i, M); W.multiplyMatrices(o.matrixWorld, M); } else W.copy(o.matrixWorld);
     /* масштаб меша может быть неравномерным (удлинённый стержень): высота — по оси, радиусы — поперёк оси */
-    const gi = geoInfo(o.geometry), e = W.elements, m3 = v => new T.Vector3(e[0]*v.x + e[4]*v.y + e[8]*v.z, e[1]*v.x + e[5]*v.y + e[9]*v.z, e[2]*v.x + e[6]*v.y + e[10]*v.z);
+    const gi = turnedInfo(o)||geoInfo(o.geometry), e = W.elements, m3 = v => new T.Vector3(e[0]*v.x + e[4]*v.y + e[8]*v.z, e[1]*v.x + e[5]*v.y + e[9]*v.z, e[2]*v.x + e[6]*v.y + e[10]*v.z);
     const la = gi.axis, pu = Math.abs(la.x) < 0.9 ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0), u = pu.addScaledVector(la, -pu.dot(la)).normalize(), v = la.clone().cross(u);
     const sAx = m3(la).length(), sPerp = Math.max(m3(u).length(), m3(v).length());
     return {W, gi, axis: gi.axis.clone().transformDirection(W), c: gi.c.clone().applyMatrix4(W), R: gi.R*sPerp, h: gi.h*sAx, rIn: gi.rIn*sPerp};
@@ -174,6 +221,7 @@
   const DIRS = [new T.Vector3(.577,.577,.577), new T.Vector3(-.6,.3,.74).normalize(), new T.Vector3(.2,-.9,.39).normalize()];
   function closedSolid(o){
     const g = o.geometry, t = g.type, p = g.parameters || {};
+    if(turnedInfo(o))return true;
     if(t === 'CylinderGeometry') return !p.openEnded;
     if(t === 'BoxGeometry' || t === 'ExtrudeGeometry') return true;
     if(t === 'SphereGeometry') return p.phiLength >= 2*Math.PI - 1e-6 && p.thetaLength >= Math.PI - 1e-6;
@@ -223,7 +271,20 @@
 
   /* ---------- пакеты крепежа ---------- */
   function stacks(els){
-    const tagged = e => FASTENER.test(e.feature + ' ' + e.name) && !NOT_FASTENER.test(e.feature + ' ' + e.name);
+    // При оценке хода цельного винта отсчёт идёт от подголовника.
+    // Обе части ссылаются на один экземпляр, чтобы не считать его
+    // собственной преградой при трассировке луча.
+    els=els.flatMap(e=>{
+      const s=e.gi.socket;
+      if(!s)return [e];
+      const part=(role,a,b,r)=>{
+        const center=new T.Vector3(0,(a+b)/2,0);
+        const gi={...e.gi,c:center,h:b-a,R:r,rIn:0,role,socket:null};
+        return {...e,gi,c:center.clone().applyMatrix4(e.W),h:e.h*gi.h/e.gi.h,R:e.R*r/e.gi.R,rIn:0};
+      };
+      return [part('shaft',s.lo,s.y,s.r),part('cap',s.y,s.hi,e.gi.R)];
+    });
+    const tagged = e => e.gi.role==='cap'||FASTENER.test(e.feature + ' ' + e.name) && !NOT_FASTENER.test(e.feature + ' ' + e.name);
     // У полого поперечно просверленного болта стержень получается
     // вычитанием тел. Считаем его стержнем только при наличии отдельной
     // соосной головки с торцом на конце стержня.
@@ -237,7 +298,7 @@
       });
       if(mate)shapedShanks.add(e);
     }
-    const longCyl = e => shapedShanks.has(e)||(e.gi.type === 'CylinderGeometry' && !e.gi.hex && e.R <= 0.8 && e.h >= 1.8*e.R);
+    const longCyl = e => shapedShanks.has(e)||((e.gi.role==='shaft'||e.gi.type === 'CylinderGeometry') && !e.gi.hex && e.R <= 0.8 && e.h >= 1.8*e.R);
     const thin = e => !e.gi.hex && e.R <= 1.6 && e.h <= 0.35*e.R && (e.gi.type === 'CylinderGeometry' || e.rIn > 0);
     const anchors = els.filter(e => !e.skip && e.R <= 2.0 && !DECOR.test(e.feature + ' ' + e.name) && ((e.gi.hex && e.h <= 2.6*e.R && e.R >= 0.04) || (tagged(e) && !longCyl(e) && !thin(e))));
     const shankC = els.filter(e => !e.skip && longCyl(e)), washC = els.filter(e => !e.skip && thin(e));
@@ -287,6 +348,21 @@
     return St;
   }
 
+  // У сквозного болта ось отверстия должен занимать стержень.
+  // Головка или гайка с другой стороны за него не засчитывается.
+  function pinsOf(stacks){
+    return stacks.map(st=>st.shank||st.heads.find(f=>!f.o.userData.fastener)).filter(Boolean);
+  }
+  function occupied(pins,e,hl){
+    const hp=new T.Vector3(hl.x,hl.y,e.gi.c.z).applyMatrix4(e.W);
+    return pins.some(f=>{
+      const d=hp.clone().sub(f.c),t=d.dot(f.axis);
+      if(Math.abs(f.axis.dot(e.axis))<=.99)return false;
+      const off=d.addScaledVector(f.axis,-t).length();
+      if(f.gi.role==='shaft')return off+f.R<=hl.r+1e-4&&Math.abs(t)+e.h/2<=f.h/2+.002;
+      return off<hl.r*1.2&&Math.abs(t)<f.h/2+e.h+.5;
+    });
+  }
   function audit(){
     const A = _qx3d.getAssembly(); A.updateMatrixWorld(true);
     const {els, objs} = elements(A);
@@ -407,7 +483,7 @@
         rec('gasketDouble', F, F.c, {with:E.part + '/' + (E.feature || E.name), axialMm:mm(Math.abs(t)), radial:[[mm(E.rIn), mm(E.R)], [mm(F.rIn), mm(F.R)]]});
       }
       /* фланцы: торец закрыт ответной деталью; отверстия заняты крепежом; тело фланца не входит в чужие детали */
-      const pins = St.filter(st => st.shank || st.heads.length).map(st => st.shank || st.heads[0]);
+      const pins = pinsOf(St);
       const stackObjs = new Set(); for(const st of St) for(const x of st.list) stackObjs.add(x.o);
       for(const e of els){
         const nm = e.feature + ' ' + e.name;
@@ -442,8 +518,7 @@
           let empty = 0;
           for(const hl of e.gi.holes){
             stats.holesChecked++;
-            const hp = new T.Vector3(hl.x, hl.y, e.gi.c.z).applyMatrix4(e.W);
-            if(!pins.some(f => { const d = hp.clone().sub(f.c), t = d.dot(f.axis); return Math.abs(f.axis.dot(e.axis)) > 0.99 && d.addScaledVector(f.axis, -t).length() < hl.r*1.2 && Math.abs(t) < f.h/2 + e.h + 0.5; })) empty++;
+            if(!occupied(pins,e,hl))empty++;
           }
           if(empty) rec('emptyHoles', e, e.c, {empty, of:e.gi.holes.length});
         }
@@ -456,5 +531,5 @@
   }
   window.__qxJoints = audit;
   /* 1.41: внутренности аудита — для проверки доступа инструмента (tools/qa/lib/wrench.js) */
-  window.__qxJointsLib = {T, shown, tagOf, partOf, skipOf, geoInfo, placeOf, elements, grid, ray, containers, insideObj, closedSolid, perp, stacks, contact, FASTENER, NOT_FASTENER, DECOR};
+  window.__qxJointsLib = {T, shown, tagOf, partOf, skipOf, geoInfo, placeOf, elements, grid, ray, containers, insideObj, closedSolid, perp, stacks, pinsOf, occupied, contact, FASTENER, NOT_FASTENER, DECOR};
 })();

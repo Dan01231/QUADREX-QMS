@@ -17,6 +17,7 @@
    mountOrder = '<причина>' на детали-препятствии — её ставят после этого крепежа; mountWith = {parts:[…], why} на
    крепеже — его ставят в узле на верстаке, где есть только перечисленные детали. Пересечения хода с такими деталями —
    в allowed с причиной, а не находки.
+   opt.directOnly — не применять предварительную закладку винтов DN 16 CF.
    opt: {parts — только крепёж с головкой или гайкой из этих деталей, patternOnly — только фланцевые круги и ряды
    (≥ 3 одинаковых болта в одной плоскости), list — вернуть все проверенные элементы (checked) с ходом и препятствием} */
 (function(){
@@ -27,6 +28,50 @@
   const GASKET = /[Gg]asket|ORing|oRing|O-ring|[Ss]eal(?!ed)/;
   const soft = o => o.geometry.type === 'TubeGeometry' || SOFT_PART.test(partOf(o)) || SOFT_FEAT.test(o.userData.feature || '') || !!tagOf(o, 'visualOnly');
   const label = o => partOf(o) + '/' + (o.userData.feature || o.name || o.geometry.type.replace('Geometry', ''));
+  // Альтернативный порядок для DN 16 CF. Винты закладывают в отдельный
+  // фланец до присоединения патрубка к корпусу. После этого они остаются
+  // в нём. При стыковке движется переходник с насосом, головки остаются
+  // у опорной плоскости. Проверяется только осевое сопряжение модели,
+  // без моделирования сварки, витков резьбы, инструмента и усилий.
+  function prefitCF16(objs,sh,r){
+    if(r.isNut||!sh.o.userData.socketScrews||sh.o!==r.e.o||sh.i!==r.e.i||
+       r.e.feature!=='pumpSocketScrews'||!r.by.startsWith('pumpPort/'))return null;
+    const pick=feature=>objs.filter(o=>o.userData.feature===feature);
+    const plate=pick('pumpPortFlangeCF16'),seal=pick('gasketCF16'),reducer=pick('zeroLengthReducerCF63CF16');
+    if([plate,seal,reducer].some(group=>group.length!==1))return null;
+    const {out,e}=r,seat=e.c.clone().addScaledVector(out,-e.h/2);
+    const [u,v]=perp(out),dir=out.clone().negate(),cast=new T.Raycaster();
+    const probe=(body,c,d,pad)=>{
+      cast.set(c.clone().addScaledVector(d,-pad),d);
+      const hit=cast.intersectObject(body[0],false)[0];
+      return hit?hit.distance-pad:Infinity;
+    };
+    // Меряем глубины от опорного торца головки в сторону переходника.
+    // Лучи вдоль образующих перекрывают весь осевой ход стержня
+    // относительно свободного фланца и ответной детали.
+    const floor=probe(reducer,seat,dir,.03);
+    if(!Number.isFinite(floor)||floor<=sh.h||probe(plate,seat,dir,.03)<Infinity)return null;
+    let face=Infinity,thickness=Infinity,worst=floor;
+    const shoulder=(sh.R+e.R)/2,steps=24;
+    for(let k=0;k<steps;k++){
+      const a=k*2*Math.PI/steps;
+      const radial=u.clone().multiplyScalar(Math.cos(a)).addScaledVector(v,Math.sin(a));
+      const edge=seat.clone().addScaledVector(radial,sh.R);
+      const ring=seat.clone().addScaledVector(radial,shoulder);
+      if(Number.isFinite(probe(plate,edge,dir,.03))||Number.isFinite(probe(seal,edge,dir,.03)))return null;
+      const end=probe(reducer,edge,dir,.03);
+      if(Math.abs(floor-end)>.001||Math.abs(probe(plate,ring,dir,.03))>.001)return null;
+      worst=Math.min(worst,end);
+      const front=probe(reducer,ring,dir,.03);
+      const back=-probe(plate,ring,out,sh.h);
+      if(!(back>0&&front>=back&&front<sh.h))return null;
+      if(k&&(Math.abs(face-front)>.001||Math.abs(thickness-back)>.001))return null;
+      face=front;thickness=back;
+    }
+    const mm=n=>+(10*n).toFixed(3);
+    return {plateMm:mm(thickness),toReducerMm:mm(face),engagementMm:mm(sh.h-face),
+      blindMm:mm(floor-face),endGapMm:mm(worst-sh.h),rays:steps};
+  }
   function audit(opt){
     opt = opt || {};
     const A = _qx3d.getAssembly(); A.updateMatrixWorld(true);
@@ -34,7 +79,7 @@
     const sides = new Map();
     for(const o of objs){ const ms = Array.isArray(o.material) ? o.material : [o.material]; for(const m of ms) if(m && !sides.has(m)){ sides.set(m, m.side); m.side = T.DoubleSide; } }
     const G = grid(objs.filter(o => !soft(o))), sockets = els.filter(e => /socket/i.test(e.feature + ' ' + e.name));
-    const findings = [], allowed = [], checked = [], stats = {stacks:0, bolts:0, nuts:0, drawIn:0, skipped:0, minMarginMm:null};
+    const findings = [], allowed = [], checked = [], stats = {stacks:0, bolts:0, nuts:0, drawIn:0, preloaded:0, skipped:0, minMarginMm:null};
     const mm = x => +(x*10).toFixed(2);
     try{
       for(const st of stacks(els)){
@@ -79,10 +124,22 @@
           r.isNut ? stats.nuts++ : stats.bolts++;
           const rec = {kind: r.isNut ? 'noNutStart' : 'noInsert', part: r.e.part, feature: r.e.feature || r.e.name, p: r.e.c.toArray().map(x => +x.toFixed(3)),
                        axis: r.out.toArray().map(x => +x.toFixed(3)), needMm: mm(r.need), freeMm: mm(r.free), by: r.by};
-          let ok = r.free >= r.need - 0.01, margin = r.free - r.need;
+          // Субмиллиметровое препятствие за гайкой тоже требует отвода болта.
+          // Оставляем только допуск на округление координат Float32.
+          let ok = r.free >= r.need - 1e-6, margin = r.free - r.need;
           if(opt.list) checked.push(rec);
-          if(!ok && r.isNut && headFree >= r.need - 0.01){ ok = true; margin = headFree - r.need; stats.drawIn++; allowed.push({...rec, why: 'гайку наживляют у опоры, болт оттягивают со стороны головки на ' + mm(r.need) + ' мм (свободно ' + mm(headFree) + ')'}); }
+          if(!ok && r.isNut && headFree >= r.need - 1e-6){ ok = true; margin = headFree - r.need; stats.drawIn++; allowed.push({...rec, why: 'гайку наживляют у опоры, болт оттягивают со стороны головки на ' + mm(r.need) + ' мм (свободно ' + mm(headFree) + ')'}); }
           else if(ok && later.size) allowed.push({...rec, later: [...later.entries()].map(([k, w]) => k + ': ' + w)});
+          if(!ok&&!opt.directOnly){
+            const fit=prefitCF16(objs,sh,r);
+            if(fit){
+              // Ход в готовом корпусе остаётся недостаточным. Не смешиваем
+              // его с запасом прямой установки остальных винтов.
+              stats.preloaded++;
+              allowed.push({...rec,fit,why:'Винт закладывают в отдельный фланец DN 16 до присоединения патрубка. Осевой ход ограничен. При снятии переходника винт остаётся во фланце.'});
+              continue;
+            }
+          }
           if(!ok){ findings.push(r.isNut ? {...rec, boltFreeMm: headFree >= 0 ? mm(headFree) : null} : rec); continue; }
           stats.minMarginMm = stats.minMarginMm === null ? mm(margin) : Math.min(stats.minMarginMm, mm(margin));   /* наименьший запас хода (до 20 мм) */
         }
