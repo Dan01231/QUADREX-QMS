@@ -13,7 +13,8 @@ export function checkFastenerProfiles(check){
   const document={createElement:()=>({getContext:()=>ink}),getElementById:()=>null};
   const ctx=vm.createContext({console,window:{},document,MM:.1,currentPart:null});
   for(const file of ['assets/vendor/three.min.js','src/core/engine.js','src/core/physics.js',
-    'src/model3d/assembly-config.js','src/model3d/vector-glyphs.js','src/model3d/connections.js',
+    'src/model3d/assembly-config.js','src/model3d/vector-glyphs.js','src/model3d/purchased.js',
+    'src/model3d/connections.js',
     'src/model3d/internals/power.js','src/model3d/internals/cabinet.js',
     'src/model3d/internals/loom.js','src/model3d/internals/thermal.js',
     'src/model3d/internals/boards.js','src/model3d/internals/cords.js',
