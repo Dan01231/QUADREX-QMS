@@ -407,7 +407,7 @@ $("sample3d")?.addEventListener("change",e=>{
   $("reactionSet").dispatchEvent(new Event("change",{bubbles:true}));
 });
 $("reactionSet").addEventListener("change", e=>{
-  buildSidebarForSystem(e.target.value);
+  buildSidebarForSystem(e.target.value,!window._sessionApplying);
   if(!window._sessionApplying) run();
 });
 $("extractContinuous").addEventListener("change", e=>{

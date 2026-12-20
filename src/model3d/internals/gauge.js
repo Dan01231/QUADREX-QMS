@@ -82,21 +82,77 @@ QXConnections.gauge=function(parent,pos,rotation,{gMag0:m0,gMag1:m1,gEnd:end,hol
   const sy=yb+t;
   for(const s of [-1,1]){
     box('pkrTrimmer',[0,sy+.211,s*1.702],[.568,.422,.595],0x30588e);
-    pin('pkrTrimScrew',[0,sy+.422,s*1.702],[0,end-.155,s*1.702],.109,tin);
+    const z=s*1.702;
+    pin('pkrTrimScrew',[0,sy+.422,z],[0,end-.091,z],.109,tin,0,32);
+    pin('pkrTrimHead',[0,end-.091,z],[0,end-.062,z],.146,0x59452d,0,40);
+    // Два круговых сегмента и открытый шлиц шириной 0,42 мм.
+    for(const side of [-1,1]){
+      const sh=new THREE.Shape(),a=Math.asin(.021/.146);
+      sh.absarc(0,0,.146,a,Math.PI-a,false);sh.closePath();
+      const leaf=new THREE.ExtrudeGeometry(sh,{depth:.043,bevelEnabled:false,curveSegments:18});
+      if(side<0)leaf.rotateZ(Math.PI);
+      leaf.rotateX(-Math.PI/2);
+      mesh('pkrTrimSlot',leaf,gold,[0,end-.062,z]);
+    }
   }
+  // Кольцевая оправа с изолирующей втулкой. Два вывода светодиода
+  // идут на контактные площадки сигнальной платы, в стороне от подстроечника.
+  const lx=-.88,lz=1.702;
+  for(const s of [-1,1]){
+    const x=lx+s*.073;
+    pin('pkrLedPad',[x,sy,lz],[x,sy+.032,lz],.056,gold);
+    pin('pkrLedPin',[x,sy+.032,lz],[x,end-.278,lz],.022,tin);
+  }
+  pin('pkrLedSocket',[lx,end-.278,lz],[lx,end-.155,lz],.161,carbon);
+  pin('pkrLedBezel',[lx,end-.155,lz],[lx,end+.005,lz],.12,tin,.099,32);
+  const light=new THREE.MeshStandardMaterial({color:0x35c26a,metalness:.09,roughness:.25,
+    emissive:0x139147,emissiveIntensity:.54});
+  pin('pkrLightPipe',[lx,end-.155,lz],[lx,end+.005,lz],.096,light,0,32);
+  const dome=[[0,.045],[.049,.04],[.078,.029],[.095,.012],[.096,0],[0,0]].reverse();
+  mesh('gaugeStatusLamp',new THREE.LatheGeometry(dome.map(a=>new THREE.Vector2(...a)),32),light,[lx,end+.005,lz]);
   box('pkrLogic',[-1.65,sy+.091,-.236],[.81,.182,.928],carbon);
   for(const x of [-2.141,-1.159])for(let k=0;k<4;k++)box('pkrLogicPin',[x,sy+.05,-.575+k*.22],[.171,.10,.091],tin);
   // Две половины GO 6. Канал под контакты в задней стенке и гнездо кабеля сбоку.
   const black=0x252830,rows=[-.375,.375],cols=[-.488,0,.488];
   const contactHoles=rows.flatMap(x=>cols.map(z=>[x,z,.108]));
-  panel('gaugeConnectorGO6',1,end+.006,end+.406,[-1.15,-1.15,2.30,2.30],contactHoles,black);
+  panel('gaugeConnectorGO6',1,end+.006,end+.406,[-1.15,-1.15,2.30,2.30],[...contactHoles,[0,0,.22]],black);
   const y0=end+.406,y1=end+2.00,ostat=end+1.205;
-  panel('gaugeSocketGO6WF',1,y0,y0+.23,[-1.05,-1.05,2.1,2.1],contactHoles,carbon);
-  box('gaugeSocketGO6WF',[0,y1-.075,0],[2.1,.15,2.1],carbon);
-  for(const z of [-.985,.985])box('pkrSocketCheek',[0,(y0+.23+y1-.15)/2,z],[2.1,y1-y0-.38,.13],carbon);
-  box('pkrSocketWall',[-.982,(y0+.23+y1-.15)/2,0],[.136,y1-y0-.38,1.84],carbon);
-  panel('pkrSocketFace',0,.91,1.05,[-.92,y0+.23,1.84,y1-y0-.38],[[0,ostat,.291]],carbon);
-  pin('gaugeCableBoot',[.898,ostat,0],[2.00,ostat,0],.278,black,.167,28);
+  // В угловой вилке GO 6 WF крепление проходит через центр колодки.
+  // Принцип крепления и ввод PG 7 по Belden. Размеры бобышек и винта
+  // приняты для компоновки. Рёбра и крепёж внутри исходного габарита.
+  const shell=kResin(0x2b3238),rib=kResin(0x353d44);
+  function kResin(color){const m=new THREE.MeshStandardMaterial({color,roughness:.43,metalness:.08});
+    m.userData=m.userData||{};m.userData.finish='molded';return m;}
+  panel('gaugeSocketGO6WF',1,y0,y0+.23,[-1.05,-1.05,2.1,2.1],[...contactHoles,[0,0,.167]],shell);
+  panel('gaugeSocketGO6WF',1,y1-.15,y1,[-1.05,-1.05,2.1,2.1],[[0,0,.318]],shell);
+  const h=y1-y0-.38,cy=y0+.23+h/2;
+  for(const s of [-1,1]){
+    box('pkrSocketCheek',[0,cy,s*.963],[2.1,h,.086],shell);
+    for(let i=1;i<7;i++)box('pkrSocketRib',[0,y0+.23+h*i/7,s*1.028],[1.96,.057,.044],rib);
+  }
+  box('pkrSocketWall',[-.982,cy,0],[.136,h,1.84],shell);
+  panel('pkrSocketFace',0,.91,1.05,[-.92,y0+.23,1.84,h],[[0,ostat,.291]],shell);
+  const stud=(name,a,b,r,m,ri)=>pin(name,[0,a,0],[0,b,0],r,m,ri,40);
+  stud('pkrRetainerBush',end+.028,y0,.216,gold,.151);
+  stud('pkrRetainerTube',y0+.23,y1-.269,.205,carbon,.164);
+  stud('pkrRetainerSeat',y1-.269,y1-.15,.318,carbon,.164);
+  stud('pkrRetainerShank',end+.060,y1-.15,.149,tin);
+  stud('pkrRetainerHead',y1-.15,y1-.066,.272,0x37404c);
+  for(const s of [-1,1]){
+    const sh=new THREE.Shape(),a=Math.asin(.039/.262);
+    sh.absarc(0,0,.262,a,Math.PI-a,false);sh.closePath();
+    const leaf=new THREE.ExtrudeGeometry(sh,{depth:.054,bevelEnabled:false,curveSegments:20});
+    leaf.rotateZ(.58+(s<0?Math.PI:0));leaf.rotateX(-Math.PI/2);
+    mesh('pkrRetainerSlot',leaf,tin,[0,y1-.066,0]);
+  }
+  // Эластичная переходная втулка охватывает кабель Ø3,2 мм.
+  const boot=(name,a,b,r,m,ri,n=32)=>pin(name,[a,ostat,0],[b,ostat,0],r,m,ri,n);
+  boot('gaugeCableBoot',.898,2.00,.278,black,.167);
+  boot('pkrGlandShoulder',1.05,1.276,.562,shell,.282);
+  boot('pkrGlandCollar',1.276,1.357,.498,carbon,.282);
+  boot('pkrGlandNut',1.357,1.745,.666,rib,.285,6);
+  boot('pkrGlandLip',1.745,1.85,.511,shell,.282);
+  boot('pkrGlandSeal',1.85,1.95,.371,carbon,.282);
   const positions=contactHoles.map((_,i)=>[(i%3-1)*.101,ostat+(i<3?.055:-.055),.027]);
   panel('pkrCableInsert',0,.902,1.247,[0,ostat,.159],positions,carbon);
   for(const [i,[z,y]] of positions.entries())pin('pkrInsertContact',[.899,y,z],[1.25,y,z],.024,tin).userData.port=i+1;
@@ -108,8 +164,10 @@ QXConnections.gauge=function(parent,pos,rotation,{gMag0:m0,gMag1:m1,gEnd:end,hol
     pin('pkrGO6Socket',[x,y0,z],[x,y0+.231,z],.103,tin,.065);
     pin('pkrCrimp',[x,y0+.221,z],[x,y0+.414,z],.061,tin).userData.port=i+1;
     const y=ostat+l*.055,zz=(k-1)*.101,h=ostat+(l>0?.278:-.178);
+    // Второй вывод уходит дугой вокруг втулки центрального винта.
+    const bypass=i===1?[[-.312,h,.228],[-.15,h,.304],[.205,h,.304],[.409,h,.15]]:[];
     wire('pkrPlugWire','GO 6 · '+(i+1),'Кабель датчика',
-      [[x,y0+.414,z],[x,h,z],[.544,h,z],[.801,y,zz],[.899,y,zz]],.034,colors[i],.094,{strip:.031,core:.018});
+      [[x,y0+.414,z],[x,h,z],...bypass,[.544,h,z],[.801,y,zz],[.899,y,zz]],.034,colors[i],.094,{strip:.031,core:.018});
   }
 };
 window.__QX_DONE = (window.__QX_DONE || []).concat("src/model3d/internals/gauge.js");

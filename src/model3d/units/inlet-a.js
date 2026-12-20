@@ -4,7 +4,7 @@
    QXUnits.run('inlet-a', K) при cfg.visSource. Первая строка функции берёт из общего набора K только нужные узлу
    имена (размеры, материалы, генераторы деталей buildAssembly); capiZ0 — от предыдущих узлов. Узел возвращает
    qxModuleContext — QXUnits.run вливает это в K для следующих узлов. */
-QXUnits.register('inlet-a', function(K){
+QXUnits.register('inlet-a', function*(K){
   const {annulusPlate, assemblyGroup, bellowsLen, bellowsR, boltMat, boltRing, boltStack, boreMatShared,
     buildHiPace80, hipaceBracket, capiZ0, chamberLen, chamberR, dynZ, flangeMat, hexNut, hexNutB, holedPlate, hR, metalMat, nutMat,
     perforatedShell, pumpPortLen, pumpPortR, qxCtrlDispMat, qxThermalGlands, srcCapiR, srcCapiWall, srcCapThk,
@@ -218,6 +218,7 @@ QXUnits.register('inlet-a', function(K){
     const tcPlugEnd=QXConnections.thermocouple(assemblyGroup,{tcPos,tcR,front:evapFrontZ,
       inner:evapFrontZ-evapLen*.20-evapEndThk,tcBendZ,tcBendR,
       sleeve:tcPos.x+tcBendR+.22,runZ:tcRunZ,steel:inlSteelMat});
+  yield 26.33;
   /* 1.33: ВЫВОДЫ НАГРЕВАТЕЛЯ — керамический двухконтактный разъём вместо двух латунных шпилек с
      кольцевыми наконечниками. Розетка (стеатит) стоит в прямоугольном вырезе крышки с зазором
      0,15 мм и упирается буртиком в торец; её контакты — продолжение выводов патрона (шаг 2,48 мм).
@@ -279,6 +280,7 @@ QXUnits.register('inlet-a', function(K){
     assemblyGroup.add(band);
   });
 
+  yield 26.67;
   /* ============ 2) ПОРТ-ШАХТА: ЕДИНСТВЕННЫЙ ввод пробы (тв/ж/газ) ============
      Вертикальный патрубок над печью. Внутри — КАПИЛЛЯР-СПУСК до кварцевой
      трубки. Сверху — СЕПТУМ-ГАЙКА С КАНАЛОМ: жидкость/газ вводятся шприцем
@@ -501,6 +503,7 @@ QXUnits.register('inlet-a', function(K){
   crucTravel.visible = false;      // в покое шток с тиглем снят (появляется при вводе твёрдой пробы)
   assemblyGroup.add(crucTravel);
 
+  yield 27.0;
   /* ============ 3) НАТЕКАТЕЛЬ-ДРОССЕЛЬ сразу за задним торцом печи ============
      Соосная втулка надевается на заднюю плиту печи. Внутри — капиллярная
      ДИАФРАГМА (истинное отверстие МЕНЬШЕ проходящего канала — ИСПРАВЛЕНО:
@@ -545,6 +548,7 @@ QXUnits.register('inlet-a', function(K){
   const kfR = srcCapiR*0.52;
   const kfLen = srcCapiR*0.9;
   const kfX = leakR + kfLen/2 - srcOv;
+  yield 27.33;
   /* ============ 4) ОБОГРЕВАЕМЫЙ ДУГОВОЙ ПЕРЕХОД к камере источника ============
      От ЗАДНЕГО торца натекателя колено поднимается вверх и дугой (в стороне
      x≈−1,9, МИМО порт-шахты) идёт вперёд к задней крышке КАМЕРЫ ИСТОЧНИКА.
@@ -683,9 +687,11 @@ QXUnits.register('inlet-a', function(K){
 
   /* ---------- 1) выход натекателя: трубка обжата в выходном фитинге клапана SS-4BMG (гайка и кольца — в узле клапана) ---------- */
   const zNutB = bmZ1, zT0 = tlCurve.getPointAt(0).z, sOfZ = z=>zT0 - z;   // на первом прямом участке (ось −z)
+  yield 27.67;
   /* 1.43: горячий клапан DH по габаритному чертежу изготовителя (построитель QXPurchased.dh): высота 102 мм, патрубки 3/8″ под
      сварку встык (57,2 мм по торцам) и переходы на трубку 1/4″; до 1.43 размеры 102 и 57,2 мм были перепутаны местами */
-  const DHV = window.QXPurchased.dh({body: valveMat, act: actMat, fit: tlFitMat, dia: diaMat, oring: oringMat, spring: tlSpringMat, weld: tlWeldMat, tubeR: tlRo, tubeRi: tlRi});
+  // Поле маркировки оставляем с тыльной стороны пневмопривода, вне трассы воздуха.
+  const DHV = window.QXPurchased.dh({labelTurn:Math.PI,flowSide:-1,body: valveMat, act: actMat, fit: tlFitMat, dia: diaMat, oring: oringMat, spring: tlSpringMat, weld: tlWeldMat, tubeR: tlRo, tubeRi: tlRi});
 
   /* ---------- 2) трубка: задняя ветвь (штуцер → клапан) и передняя (клапан → капилляр) ---------- */
   const stubIn = new THREE.Vector3(valveX, valveY, valveZ - DHV.zTube), stubOut = new THREE.Vector3(valveX, valveY, valveZ + DHV.zTube);
@@ -883,6 +889,7 @@ QXUnits.register('inlet-a', function(K){
   for(let i=0;i<=12;i++){const ph=innerTopPh*(1-i/12);inner.push([4.7*Math.cos(ph),domeY+2.6*Math.sin(ph)]);}
   inner.push([4.7,gbRestY]);
   for(let i=1;i<=8;i++){const t=i/8*Math.PI/2;inner.push([4.7*Math.cos(t),gbRestY-1.45*Math.sin(t)]);}
+  yield 28.0;
   currentPart='gasBottleShell';
   const cyl0=new THREE.Mesh(new THREE.LatheGeometry(outer.concat(inner,[outer[0]]).map(v=>new THREE.Vector2(...v)),128),paintHe);
   cyl0.position.set(cylX,0,cylZ);cyl0.castShadow=true;cyl0.userData.feature='heliumPressureVessel';
@@ -982,6 +989,7 @@ QXUnits.register('inlet-a', function(K){
   wheel.userData.feature='cylinderValveHandwheel';
 
   // ---- РЕДУКТОР ----
+  yield 28.33;
   currentPart='gasRegulator';
   const regX=cylX-11.0,zP=-.25;                 // центр корпуса; плоскость радиальных портов
   const reg=new THREE.Group();reg.position.set(regX,yO,cylZ);own(reg,'heRegulator','Редуктор давления',[-6,14,2]);assemblyGroup.add(reg);
@@ -1079,6 +1087,7 @@ QXUnits.register('inlet-a', function(K){
   /* 1.40: каналы — полости корпуса (см. выше); тёмные цилиндры «каналов» удалены */
 
   // ---- МАНОМЕТРЫ радиального подключения ----
+  yield 28.67;
   currentPart='gasRegGauge';
   const gaugeR=2.5,gaugeDist=6.72;
   /* 1.36: циферблат — векторная геометрия (QXVectorGlyphs, src/model3d/vector-glyphs.js), без канвас-текстуры:
@@ -1133,6 +1142,7 @@ QXUnits.register('inlet-a', function(K){
   }
 
   // ---- ВЫХОД LP: запорный вентиль и компрессионный фитинг ----
+  yield 29.0;
   currentPart='gasRegulator';
   const lpOut=rput(along(cylB(.6,1.15,.16,brass,32),V3(-1,0,0),V3(0,0,0)),-3.975,0,zP);
   lpOut.userData.feature='regulatorLPOutlet';lpOut.userData.bore=.16;
@@ -1267,6 +1277,7 @@ QXUnits.register('inlet-a', function(K){
     reset(){this.set({});}};
   window._qxHeSupply.reset();
   } /* конец узла сжатого гелия */
+  yield 29.33;
   /* ============ 6) КАБЕЛИ ПЕЧЬ → ЕДИНЫЙ ЭЛЕКТРИЧЕСКИЙ БЛОК (1.31) ============
      Электроника температурного канала (терморегулятор 96×48, блок питания 24 В,
      твердотельное реле, клеммы, ограничитель температуры) теперь стоит в
@@ -1401,6 +1412,7 @@ QXUnits.register('inlet-a', function(K){
   inlFoot.position.set(0, inlTieTopY + hR*0.025, inlPostZ);
   assemblyGroup.add(inlFoot);
 
+  yield 29.67;
   /* ============ 8) АНИМАЦИЯ ВВОДА ПРОБЫ + ПОДСКАЗКА «ГДЕ НАЖАТЬ» ============
      Движок (см. __qxInletUpdate ниже): шток с кюветой опускается, печь идёт
      рампом по температурной программе, пары текут по новому тракту (кривая

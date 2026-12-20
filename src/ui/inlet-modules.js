@@ -1,10 +1,10 @@
 /* Single selected inlet, shared master switch, separate A and B/C assessments. */
 document.querySelectorAll('[data-inlet-mode]').forEach(el=>el.addEventListener('click',()=>{
   const mode=QXInlets.mode;
-  QXInlets.select(el.dataset.inletMode);
+  QXInlets.select(el.dataset.inletMode,true);
   if(mode!==QXInlets.mode && typeof scheduleAutosave==='function')scheduleAutosave();
 }));
-document.getElementById('inletModuleSelect').addEventListener('change',e=>QXInlets.select(e.target.value));
+document.getElementById('inletModuleSelect').addEventListener('change',e=>QXInlets.select(e.target.value,true));
 document.getElementById('bcStart').addEventListener('click',e=>QXInlets.start(e));
 document.getElementById('bcPause').addEventListener('click',()=>{
   const resume=QXInlets.paused;

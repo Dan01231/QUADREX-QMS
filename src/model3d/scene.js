@@ -160,19 +160,51 @@ function computeIonSwarm(a, q, baseOpts, N=60){
 let viz3d = null;
 // Сначала выводим панель и сообщение, затем создаём геометрию. Повторный клик
 // во время ожидания не запускает параллельную сборку второго контекста.
-let qxScenePending=false;
-function prepare3DScene(){
-  if(viz3d){viz3d.onResize();return;}
-  if(qxScenePending)return;
+let qxScenePending=false, qxRestartScene=false;
+function prepare3DScene(rebuild=null){
+  if(qxScenePending)return window.__qxSceneReady;
+  if(viz3d&&!rebuild){viz3d.onResize();return;}
   qxScenePending=true;
-  const host=document.getElementById("viz3dCanvas");
-  const message=document.createElement("div");
+  window.QXGraphics?.showFrame(null);
+  // На время построения блокируем только операции с недостроенной моделью.
+  // Индикатор подготовки, навигация сайта и сам симулятор доступны.
+  const pendingControls=Array.from(document.querySelectorAll(
+    "#page-3d .qx-scene-strip, #page-3d .viz3d-toolbar, #page-3d .viz3d-sidebar, #page-3d #flightMeter, #page-3d #wiringTitle"
+  )).filter(node=>!node.inert);
+  for(const node of pendingControls)node.inert=true;
+  const host=document.getElementById("viz3dCanvas"),tab=document.getElementById("page-3d");
+  const message=document.createElement("div"),caption=document.createElement("span");
+  const bar=document.createElement("progress");
   message.className="scene-message preparing";
-  message.setAttribute("role","status");
-  message.textContent=window.I18N?.lang==="en"?"Preparing the 3D model…":"Собираем 3D-модель…";
+  caption.setAttribute("role","status");
+  bar.max=100;bar.value=1;
+  const en=window.I18N?.lang==="en";
+  bar.setAttribute("aria-label",en?"Loading the 3D model":"Загрузка 3D-модели");
+  const phases=en?
+    ["Reading components","Assembling the instrument","Connecting the sample inlet","Organising geometry","Lighting the workshop","Preparing materials","Drawing the first frame"]:
+    ["Читаем детали","Собираем установку","Подключаем тракт ввода","Готовим геометрию","Освещаем мастерскую","Готовим материалы","Рисуем первый кадр"];
+  caption.textContent=phases[0];
+  message.append(caption,bar);
   host.setAttribute("aria-busy","true");
-  host.replaceChildren(message);
-  const prepared=window.QXCSG?.prepareFixed?.();
+  if(rebuild)host.append(message);
+  else host.replaceChildren(message);
+  const prepared=!rebuild&&window.QXCSG?.prepareFixed?.();
+  // Обычные вкладки и расчёты остаются доступны, пока строится модель.
+  // В неактивной вкладке requestAnimationFrame может совсем остановиться.
+  const resume=()=>window.scheduler?.yield ? window.scheduler.yield() : new Promise(r=>setTimeout(r,0));
+  async function drive(steps){
+    let last=performance.now();
+    for(;;){
+      const item=steps.next();
+      if(item.done)return item.value;
+      const n=Math.floor(item.value);
+      const title=phases[n<7?0:n<36?1:n<55?2:n<68?3:n<80?4:n<96?5:6];
+      if(caption.textContent!==title)caption.textContent=title;
+      const progress=rebuild?Math.min(99,Math.round(n*1.46)):n;
+      if(progress!==bar.value)bar.value=progress;
+      if(performance.now()-last>=9||n===96){await resume();last=performance.now();}
+    }
+  }
   window.__qxSceneReady=new Promise(resolve=>{
     let timer;
     const begin=async()=>{
@@ -180,17 +212,47 @@ function prepare3DScene(){
       clearTimeout(timer);timer=0;
       try{
         if(prepared)await prepared;
-        if(document.getElementById("page-3d").classList.contains("active"))init3DIfNeeded();
-        else message.remove();
+        if(rebuild){
+          // На смене тракта сохраняем контекст, освещение и уже загруженные текстуры.
+          await rebuild(drive);
+          viz3d?.onResize();
+          window.QXGraphics?.showFrame(window._qx3d?.qualityState?.());
+        }else if(tab.classList.contains("active")){
+          const revision=window.QXInlets?.sceneRevision;
+          await init3DIfNeeded(drive);
+          if(viz3d){
+            // Если во время первой загрузки выбрали другой тракт, не показываем
+            // смешанную сборку из двух модулей.
+            if(revision!==window.QXInlets?.sceneRevision)qxRestartScene=true;
+            else viz3d.onResize();
+          }
+        }
+      }catch(error){
+        console.error(error);
+        viz3d?.dispose?.();viz3d=null;
+        const warning=document.createElement("div");
+        warning.className="scene-message";warning.setAttribute("role","alert");
+        warning.textContent=en?"Could not load the assembly. Reopen the 3D tab to retry.":
+          "Не удалось собрать установку. Повторно откройте вкладку 3D.";
+        host.replaceChildren(warning);
       }finally{
-        host.removeAttribute("aria-busy");qxScenePending=false;resolve();
+        message.remove();host.removeAttribute("aria-busy");qxScenePending=false;
+        for(const node of pendingControls)node.inert=false;
+        if(typeof syncQualityUI==="function")syncQualityUI();
+        if(qxRestartScene){
+          qxRestartScene=false;
+          reinit3D();
+          if(qxScenePending){resolve(window.__qxSceneReady);return;}
+        }
+        resolve();
       }
     };
     timer=setTimeout(begin,220);
     requestAnimationFrame(()=>{if(timer)requestAnimationFrame(begin);});
   });
+  return window.__qxSceneReady;
 }
-function init3DIfNeeded(){
+async function init3DIfNeeded(progress){
   if(viz3d) { viz3d.onResize(); return; }
   const container=document.getElementById("viz3dCanvas");
   const warn=(ru,en)=>{
@@ -207,7 +269,7 @@ function init3DIfNeeded(){
   }
   try{
     // Показ устройства не запускает цикл ввода пробы.
-    viz3d=create3DScene(container);
+    viz3d=await create3DScene(container,progress);
   }catch(e){
     console.error(e);
     const noGl=/webgl|context/i.test(String(e.message));

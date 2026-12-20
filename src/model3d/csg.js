@@ -233,11 +233,11 @@ window.QXCSG = (function(){
     return orient(out);
   }
   /* тело вращения: профиль [[r, h], …] (замкнутый, r ≥ 0), ось — 'x' | 'y' | 'z' через точку o */
-  function lathe(profile, seg = 48, o = [0, 0, 0], axis = 'y'){
+  function lathe(profile, seg = 48, o = [0, 0, 0], axis = 'y', relief){
     const O = v3(o), A = axis === 'x' ? new V(1,0,0) : axis === 'z' ? new V(0,0,1) : new V(0,1,0);
     const U = axis === 'x' ? new V(0,1,0) : axis === 'z' ? new V(1,0,0) : new V(0,0,1), W = A.cross(U);
     const pr = profile.slice(); if(pr[0][0] === pr[pr.length - 1][0] && pr[0][1] === pr[pr.length - 1][1]) pr.pop();
-    const P = (r, h, k) => { const t = k/seg*Math.PI*2; return O.plus(A.times(h)).plus(U.times(Math.cos(t)*r)).plus(W.times(Math.sin(t)*r)); };
+    const P = (r, h, k) => { const t = k/seg*Math.PI*2; if(relief)r=relief(r,h,k%seg); return O.plus(A.times(h)).plus(U.times(Math.cos(t)*r)).plus(W.times(Math.sin(t)*r)); };
     const out = [];
     for(let i = 0; i < pr.length; i++){
       const [r0, h0] = pr[i], [r1, h1] = pr[(i + 1) % pr.length]; if(r0 < 1e-12 && r1 < 1e-12) continue;
@@ -247,14 +247,20 @@ window.QXCSG = (function(){
         const q = [];
         q.push([P(r0, h0, k), nn(k)]); if(r0 > 1e-12) q.push([P(r0, h0, k + 1), nn(k + 1)]);
         q.push([P(r1, h1, k + 1), nn(k + 1)]); if(r1 > 1e-12) q.push([P(r1, h1, k), nn(k)]);
-        if(q.length >= 3) out.push(new Poly(q.map(([p, n]) => new Vert(p, n))));
+        if(relief&&q.length===4){
+          // У насечки торец зуба может быть неплоским. Две грани с собственными
+          // нормалями дают замкнутый контур вплоть до границы фаски.
+          const [a,b,c,d]=q.map(v=>v[0]);
+          const triangle=(a,b,c)=>poly([a,b,c],b.minus(a).cross(c.minus(a)).unit());
+          out.push(triangle(a,b,c),triangle(a,c,d));
+        }else if(q.length>=3)out.push(new Poly(q.map(([p,n])=>new Vert(p,n))));
       }
     }
     return orient(out);
   }
   /* геометрия неизменных тел строится один раз за сеанс (пересборка сцены и смена модуля её переиспользуют) */
   const cache = new Map();
-  /* Для трёх неизменных корпусов автономный выпуск может содержать точный
+  /* Для постоянных тел конфигураций A–D автономный выпуск может содержать точный
      результат этого же алгоритма. Любой сбой распаковки возвращает обычный
      построитель. Копия кэша существует только в памяти текущей страницы. */
   const preparedKeys = [];
@@ -285,14 +291,14 @@ window.QXCSG = (function(){
     const hex = Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
     if(hex!==sha256||cache.has(key))return;
     const geometry = new THREE.BufferGeometry();
-    const attr = (start,size)=>new THREE.Float32BufferAttribute(new Float32Array(out.buffer,start*n*4,size*n),size);
+    const attr = (start,size)=>new THREE.BufferAttribute(new Float32Array(out.buffer,start*n*4,size*n),size);
     geometry.setAttribute('position',attr(0,3));
     geometry.setAttribute('normal',attr(3,3));
     geometry.setAttribute('uv',attr(6,2));
     geometry.computeBoundingBox();geometry.computeBoundingSphere();
     geometry.userData={csg:true,volume};
     cache.set(key,geometry);
-    preparedKeys.push(key);
+    return key;
   }
   function prepareFixed(){
     if(preparing)return preparing;
@@ -302,8 +308,11 @@ window.QXCSG = (function(){
       try{
         const rows=JSON.parse(source.content.textContent);
         source.remove();
-        for(const row of rows){
-          try{ await readPrepared(row); }catch{ /* Остальные тела можно использовать независимо. */ }
+        // Пакеты небольшими группами, с передачей управления браузеру между ними.
+        // Порядок ключей не зависит от очередности завершения распаковки.
+        for(let i=0;i<rows.length;i+=8){
+          const ready=await Promise.all(rows.slice(i,i+8).map(r=>readPrepared(r).catch(()=>null)));
+          preparedKeys.push(...ready.filter(Boolean));
         }
       }catch{ /* Обычная сборка доступна без подготовленных данных. */ }
     })();

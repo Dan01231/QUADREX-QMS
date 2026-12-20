@@ -341,7 +341,7 @@
     <div class="group">
       <div class="group-title">Рендер / производительность</div>
       <div class="toggle-row"><input type="checkbox" id="vis_shadows" checked><label for="vis_shadows">Тени</label></div>
-      <div class="group-desc">Расчёт теней — самая затратная часть отрисовки; без него нагрузка на видеокарту ниже. Сглаживание и облегчённый режим задаются во вкладке «Настройки».</div>
+      <div class="group-desc">Тени помогают различить зазоры. Если облёт замедляется, отключите их или выберите качество «Низкое» внизу окна. Кнопка с камерой сохраняет вид в PNG без панелей.</div>
     </div>
 
     <div class="group">
@@ -376,6 +376,26 @@
   <div class="viz3d-main">
     <div class="viz3d-canvas-wrap">
       <div id="viz3dCanvas" role="region" aria-label="3D-модель" style="width:100%; height:100%;"></div>
+      <div class="qx-scene-strip">
+        <button id="qxRecenter" type="button" title="Вписать сборку в окно (Home)" aria-label="Вписать сборку в окно">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5M8 21H3v-5"/><path d="m12 6 5.2 3v6L12 18l-5.2-3V9Z M7 9.2l5 3 5-3m-5 3V18"/></svg>
+        </button>
+        <button id="qxSnapshot" type="button" title="Сохранить 3D-вид без интерфейса (PNG)" aria-label="Сохранить 3D-вид в PNG">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 6.75h3l1.75-2.5h6.5L17 6.75h3a1.75 1.75 0 0 1 1.75 1.75v9A1.75 1.75 0 0 1 20 19.25H4a1.75 1.75 0 0 1-1.75-1.75v-9A1.75 1.75 0 0 1 4 6.75Z"/>
+            <circle cx="12" cy="12.5" r="3.85"/>
+          </svg>
+        </button>
+        <label class="qx-scene-level">
+          <svg viewBox="0 0 20 18" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M3 15v-4m5 4V8m5 7V5m5 10V2"/></svg>
+          <select id="qualityPreset3d" data-no-session="1" aria-label="Качество 3D">
+            <option value="auto">Авто</option><option value="low">Низкое</option><option value="medium">Среднее</option><option value="high">Высокое</option><option value="ultra">Ультра</option>
+          </select>
+          <span aria-hidden="true" id="qxCurrentProfile"></span>
+          <span id="qxFrameSize"></span>
+          <svg viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m1 1 5 5 5-5"/></svg>
+        </label>
+      </div>
       <div class="viz3d-toolbar">
         <button id="viewFrontBtn" title="Вид спереди по оси канала">Спереди</button>
         <button id="viewSideBtn" title="Вид сбоку">Сбоку</button>
@@ -404,7 +424,7 @@
         <div class="hint-head">
           <button type="button" class="hint-toggle" id="hintPillToggle" aria-expanded="false" title="Свернуть/развернуть подсказку по управлению">Управление<span class="chev">▾</span></button>
         </div>
-        <div class="hint-body" id="hintPillBody">ЛКМ — вращение, ПКМ — сдвиг, колесо — приближение. Shift — быстрее, Alt — точнее. W/A/S/D — перемещение, Q/E — выше/ниже, стрелки — поворот взгляда. Двойной клик по детали — приблизиться к ней и вращать вокруг неё. Запуск ввода — кнопкой «Запустить цикл ввода»; порт A доступен для осмотра. Потяните за любой угол, чтобы изменить размер текста.</div>
+        <div class="hint-body" id="hintPillBody">ЛКМ — поворот, ПКМ — сдвиг, колесо — масштаб. Двойной щелчок по детали задаёт центр. Home или двойной щелчок по фону возвращает сборку в кадр. W/A/S/D — перемещение, Q/E — выше и ниже, стрелки — поворот. Shift ускоряет, Alt замедляет.</div>
       </div>
     </div>
     <div id="flightMeter" role="group" aria-label="Сечение траектории" hidden>
@@ -686,50 +706,28 @@ U = a·m·ω²·r₀² / (8·e), ω = 2πf</div>
         <div class="settings-card">
           <div class="settings-card-head">
             <div class="settings-icon">
-              <svg viewBox="0 0 24 24" fill="none"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z" stroke="var(--amber)" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.9" stroke="var(--amber)" stroke-width="1.8"/></svg>
-            </div>
-            <div>
-              <h3 class="settings-card-title" style="margin:0;">Версия для слабовидящих</h3>
-              <p class="settings-card-desc" style="margin-top:2px;">Увеличенный размер шрифта во всём интерфейсе, повышенная контрастность вторичного текста, увеличенные ползунки и более заметная обводка фокуса. Работает в обеих темах.</p>
-            </div>
-          </div>
-          <div class="settings-row" style="border-top:none; padding-top:0;">
-            <div>
-              <label for="a11yToggle" class="settings-row-label">Режим повышенной доступности</label>
-              <div class="settings-row-sub">Применяется мгновенно, без перезагрузки</div>
-            </div>
-            <label class="switch"><input type="checkbox" id="a11yToggle"><span class="track"><span class="thumb"></span></span></label>
-          </div>
-        </div>
-
-        <div class="settings-card">
-          <div class="settings-card-head">
-            <div class="settings-icon">
               <svg viewBox="0 0 24 24" fill="none"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" stroke="var(--amber)" stroke-width="1.7" stroke-linejoin="round" fill="rgba(var(--amber-rgb),.18)"/></svg>
             </div>
             <div>
-              <h3 class="settings-card-title" style="margin:0;">Оптимизация для слабых устройств</h3>
-              <p class="settings-card-desc" style="margin-top:2px;">Снижает разрешение теней, кратность пиксельной плотности и сглаживание в 3D-сцене. Полезно на ноутбуках без дискретной видеокарты и на мобильных устройствах.</p>
+              <h3 class="settings-card-title" style="margin:0;">Качество 3D</h3>
+              <p class="settings-card-desc" style="margin-top:2px;">Меняет детализацию зала и поверхностей, тени и разрешение. Размеры деталей сохраняются.</p>
             </div>
           </div>
-          <div class="settings-row" style="border-top:none; padding-top:0;">
+          <div class="settings-row qx-auto-row">
             <div>
-              <label for="perfModeToggle" class="settings-row-label">Облегчённый режим 3D</label>
-              <div class="settings-row-sub">Пересоздаёт сцену при переключении</div>
+              <label for="perfAutoToggle" class="settings-row-label">Подбирать автоматически</label>
+              <div class="settings-row-sub" id="deviceStatusBadge"></div>
             </div>
-            <label class="switch"><input type="checkbox" id="perfModeToggle"><span class="track"><span class="thumb"></span></span></label>
+            <label class="switch"><input type="checkbox" id="perfAutoToggle" data-no-session="1" checked><span class="track"><span class="thumb"></span></span></label>
           </div>
-          <div class="settings-row">
-            <div>
-              <label for="perfAutoToggle" class="settings-row-label">Автоопределение слабого устройства</label>
-              <div class="settings-row-sub">Включает облегчённый режим на мобильных устройствах и при доступных данных о четырёх или менее потоках процессора либо объёме памяти до 4 ГБ. Ручной возврат полной детализации отменяет автоподбор на таких устройствах.</div>
-            </div>
-            <label class="switch"><input type="checkbox" id="perfAutoToggle" checked><span class="track"><span class="thumb"></span></span></label>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-label">Статус устройства</div>
-            <span class="settings-badge idle" id="deviceStatusBadge">оценка…</span>
-          </div>
+          <fieldset class="qx-presets">
+            <legend>Уровень детализации</legend>
+            <label><input type="radio" name="qxQuality" id="perfModeToggle" data-no-session="1" value="low"><span>Низкое</span><small>До 1 Мп</small></label>
+            <label><input type="radio" name="qxQuality" id="qualityMedium" data-no-session="1" value="medium"><span>Среднее</span><small>До Full HD</small></label>
+            <label><input type="radio" name="qxQuality" id="qualityHigh" data-no-session="1" value="high"><span>Высокое</span><small>До 1440p</small></label>
+            <label><input type="radio" name="qxQuality" id="qualityUltra" data-no-session="1" value="ultra"><span>Ультра</span><small>До 4K UHD</small></label>
+          </fieldset>
+          <div class="settings-row-sub qx-quality-hint" id="qxQualityHint"></div>
         </div>
 
         <div class="settings-card">
@@ -753,7 +751,7 @@ U = a·m·ω²·r₀² / (8·e), ω = 2πf</div>
           <div class="settings-row settings-row-stack">
             <div>
               <div class="settings-row-label">Плотность пикселей</div>
-              <div class="settings-row-sub">Во сколько раз плотнее пикселей экрана рисуется 3D-модель. Больше — чётче мелкие надписи, цифры шкал и тонкие кромки при приближении, но выше нагрузка на видеокарту; на гладких поверхностях и при включённом сглаживании разница небольшая. «Авто» — как у экрана, не больше 2×.</div>
+              <div class="settings-row-sub">«Авто» использует разрешение профиля. Ручной масштаб действует до 4K с учётом ограничений устройства. Для низкого качества масштаб задаётся автоматически.</div>
               <div class="settings-row-sub" id="pixelRatioNote"></div>
             </div>
             <div class="theme-switch px-switch" id="pixelRatioSwitch" role="group" aria-label="Плотность пикселей">
@@ -762,6 +760,25 @@ U = a·m·ω²·r₀² / (8·e), ω = 2πf</div>
               <button class="theme-seg" type="button" data-px="1.5">1,5×</button>
               <button class="theme-seg" type="button" data-px="2">2×</button>
             </div>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <div class="settings-card-head">
+            <div class="settings-icon">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z" stroke="var(--amber)" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.9" stroke="var(--amber)" stroke-width="1.8"/></svg>
+            </div>
+            <div>
+              <h3 class="settings-card-title" style="margin:0;">Версия для слабовидящих</h3>
+              <p class="settings-card-desc" style="margin-top:2px;">Увеличенный размер шрифта во всём интерфейсе, повышенная контрастность вторичного текста, увеличенные ползунки и более заметная обводка фокуса. Работает в обеих темах.</p>
+            </div>
+          </div>
+          <div class="settings-row" style="border-top:none; padding-top:0;">
+            <div>
+              <label for="a11yToggle" class="settings-row-label">Режим повышенной доступности</label>
+              <div class="settings-row-sub">Применяется мгновенно, без перезагрузки</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="a11yToggle"><span class="track"><span class="thumb"></span></span></label>
           </div>
         </div>
 
@@ -794,7 +811,7 @@ U = a·m·ω²·r₀² / (8·e), ω = 2πf</div>
 
       <div class="settings-note">
         <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"/><path d="M12 8v.01M12 11v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        <div>Изменение облегчённого режима и сглаживания пересоздаёт 3D-сцену — состояние камеры и видимость деталей сохранятся, анимация полёта иона перезапустится. Плотность пикселей применяется сразу, без пересоздания сцены.</div>
+        <div>При смене профиля или сглаживания программа заново готовит 3D-сцену, сохраняет ракурс и видимость узлов и перезапускает полёт иона. Плотность пикселей меняется сразу.</div>
       </div>
     </div>
   </div>
@@ -1008,6 +1025,7 @@ U = a·m·ω²·r₀² / (8·e), ω = 2πf</div>
 <script src="src/model3d/inlet-refractory.js"></script>
 <script src="src/model3d/inlet-modules.js"></script>
 <script src="src/model3d/hangar.js"></script>
+<script src="src/model3d/scene-draw.js"></script>
 <script src="src/model3d/assembly.js"></script>
 <script src="src/model3d/units/registry.js"></script>
 <script src="src/model3d/units/mounts.js"></script>

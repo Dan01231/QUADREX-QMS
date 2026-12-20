@@ -4,7 +4,7 @@ import {readFileSync,readdirSync,statSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {gzipSync,gunzipSync} from 'node:zlib';
-export const keys=['qx140-heRegBody','qx146-hipaceHousing-drive','qx140-heRegBonnet'];
+export const modes=['A','B','C','D'];
 export const sha=buf=>createHash('sha256').update(buf).digest('hex');
 export function inputHash(root){
   const hash=createHash('sha256');
@@ -48,7 +48,7 @@ export function encode(key,volume,raw){
 }
 export function validate(row){
   const {key,blob,vertices:n,unique:u,volume,sha256}=row;
-  requireValid(keys.includes(key)&&n>0&&n<=500000&&Number.isInteger(n)&&n%3===0&&u>0&&u<=65535&&
+  requireValid(typeof key==='string'&&key.length>0&&key.length<=256&&n>0&&n<=500000&&Number.isInteger(n)&&n%3===0&&u>0&&u<=65535&&
     Number.isInteger(u)&&Number.isFinite(volume)&&volume>0&&typeof blob==='string'&&/^[a-z0-9+/]+=*$/i.test(blob),key);
   const decoded=gunzipSync(Buffer.from(blob,'base64'),{maxOutputLength:32*u+2*n});
   requireValid(decoded.length===32*u+2*n,key);
@@ -68,11 +68,13 @@ export function embedSolidPack(root,html){
   const file=join(root,'assets/prepared-solids.json');
   if(!existsSync(file))return html;
   const data=JSON.parse(readFileSync(file,'utf8'));
-  if(data.version!==1||data.inputHash!==inputHash(root)){
+  if(data.version!==2||data.inputHash!==inputHash(root)){
     console.warn('Генератор изменён. Используем обычную расчётную геометрию. Обновить ускорение можно через node tools/qa/prepare-solids.mjs');
     return html;
   }
-  requireValid(data.rows.map(r=>r.key).join('|')===keys.join('|'),'ключи');
+  const keys=data.rows.map(r=>r.key);
+  requireValid(keys.length>0&&new Set(keys).size===keys.length,'ключи');
+  requireValid(modes.every(m=>data.rows.some(r=>r.modes.includes(m))),'конфигурации A–D');
   data.rows.forEach(validate);
   const text=JSON.stringify(data.rows).replaceAll('<','\\u003c');
   console.log('Готовые тела для первого запуска:',data.rows.length,'из генераторов проекта.');

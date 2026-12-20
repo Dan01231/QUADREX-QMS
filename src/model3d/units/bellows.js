@@ -6,7 +6,7 @@
 /* --- переходные патрубки (сильфоны) между источником/детектором и камерой фильтра,
        плюс фокусирующая линза внутри переднего патрубка -- единый непрерывный вакуумный тракт --- */
 QXUnits.register('bellows', function(K){
-  const {annulusPlate, assemblyGroup, bellowsR, boltMat, boltStack, cfg, chamberR, flangeMat, hR, metalMat, nutMat,
+  const {annulusPlate, assemblyGroup, bellowsMount, bellowsR, boltMat, boltStack, cfg, chamberR, flangeMat, hR, metalMat, nutMat,
     reducerPlate, zBellowsBackEnd, zBellowsFrontStart, zQuadEnd, zQuadStart} = K;
   currentPart = "bellows";
   /* 1.36: ГИДРОФОРМОВАННЫЙ СИЛЬФОН Ø33/41 мм, 11 гофр с шагом 2,5 мм (раньше — гладкая труба с тремя
@@ -21,12 +21,12 @@ QXUnits.register('bellows', function(K){
     const zF0 = zH + s*bGap, zF1 = zF0 + s*bFlT;                      // переходной фланец сильфона
     const zCuff = zC - s*bCuffL;                                      // начало манжеты
     currentPart = "flange";
-    const bf = annulusPlate(bellowsR, 4.30, bFlT, flangeMat, 96); bf.position.z = Math.min(zF0, zF1); bf.userData.feature = 'bellowsFlange'; assemblyGroup.add(bf);
+    const bf = annulusPlate(bellowsR, 4.30, bFlT, flangeMat, 96, bellowsMount); bf.position.z = Math.min(zF0, zF1); bf.userData.feature = 'bellowsFlange'; assemblyGroup.add(bf);
     const gk = annulusPlate(hR, hR + 0.40, bGap + 0.015, new THREE.MeshStandardMaterial({color:0xb87333, metalness:0.9, roughness:0.32}), 96);
     gk.position.z = Math.min(zH, zF0) - 0.0075; gk.userData.feature = 'housingGasket'; assemblyGroup.add(gk);
-    assemblyGroup.add(boltStack(new THREE.Vector3(0, 0, (zH + zF0)/2), new THREE.Vector3(0, 0, s), 3.88, 8, {
+    assemblyGroup.add(boltStack(new THREE.Vector3(0, 0, (zH + zF0)/2), new THREE.Vector3(0, 0, s), bellowsMount.ringR, bellowsMount.count, {
       shaftR: 0.20, acrossFlats: 0.70, headThk: 0.28, nutThk: 0.32, washR: 0.40, washThk: 0.08,
-      headSeat: Math.abs(zF1 - (zH + zF0)/2), nutSeat: -(Math.abs((zH + zF0)/2 - zH) + 0.50),
+      headSeat: Math.abs(zF1 - (zH + zF0)/2), nutSeat: -(Math.abs((zH + zF0)/2 - zH) + 0.497),
       boltMat: boltMat, nutMat: nutMat, washMat: metalMat(0x6b7683, {roughness:0.5})}));
     currentPart = "bellows";
     // гофры: профиль от фланца (заходит в него на 0,02) до манжеты; впадины Ø33 — на радиусе прохода

@@ -5,7 +5,7 @@
    генераторы деталей buildAssembly). */
 /* --- корпус вакуумной камеры фильтра (прозрачный, чтобы видеть стержни/траекторию) --- */
 QXUnits.register('housing', function(K){
-  const {annulusPlate, assemblyGroup, bellowsR, boreSleeve, cfg, flangeMat, housingPorts, hR, metalMat,
+  const {cf16Mount, annulusPlate, assemblyGroup, bellowsMount, bellowsR, boreSleeve, cfg, flangeMat, housingPorts, hR, metalMat,
     perforatedShell, pumpPortLen, pumpPortR, quadHalfLen, reducerPlate, thickShell, wallThk, zQuadEnd, zQuadStart} = K;
   currentPart = "housing";
   // ИСПРАВЛЕНО: обечайка строится с РЕАЛЬНЫМИ сквозными отверстиями под патрубок
@@ -30,7 +30,7 @@ QXUnits.register('housing', function(K){
      поэтому фланец нестандартный, с медной прокладкой и восемью болтами M4 (см. узел сильфонов). */
   currentPart = "flange";
   for(const s of [-1, 1]){
-    const hf = annulusPlate(hR - 0.005, 4.30, 0.50, flangeMat, 96);
+    const hf = annulusPlate(hR - 0.005, 4.30, 0.50, flangeMat, 96, bellowsMount);
     hf.position.z = s > 0 ? zQuadEnd - 0.497 : zQuadStart - 0.003; hf.userData.feature = 'housingFlange'; assemblyGroup.add(hf);   /* торец фланца на 0,03 мм за торцом трубы */
   }
   currentPart = "housing";
@@ -123,7 +123,7 @@ QXUnits.register('housing', function(K){
   pumpG.add(pump);
   /* 1.36: приварной фланец DN 16 CF (Ø33,8 × 7,4 мм) на трубе 3/4″ вместо тора-«фланца» Ø25 мм; плоскость
      уплотнения на 0,05 мм за торцом трубы (торец не совпадает с ней), труба заходит в расточку */
-  { const pf = annulusPlate(pumpPortR*0.984, 1.69, 0.74, flangeMat, 64); pf.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), new THREE.Vector3(0,1,0));
+  { const pf = annulusPlate(pumpPortR*0.984, 1.69, 0.74, flangeMat, 64, cf16Mount); pf.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), new THREE.Vector3(0,1,0));
     pf.position.set(0, pumpBotY - 0.005, 0); pf.userData.feature = "pumpPortFlangeCF16"; pumpG.add(pf); }
   // ИСПРАВЛЕНО: болты фланца строятся общим генератором — ось болта совпадает с осью
   // патрубка, головки шестигранные и развёрнуты одинаково (раньше матрица задавалась

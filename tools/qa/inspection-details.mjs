@@ -44,13 +44,30 @@ const orbit=await current();
 results.push({name:'orbit tracks same camera',pass:orbit.eye.some((v,i)=>Math.abs(v-begin.eye[i])>2),orbit});
 await p.evaluate(()=>_qx3d.fitView({rotX:-.5,snap:true}));
 await p.waitForFunction(()=>!_qx3d.environmentState().deckVisible);
-results.push({name:'underside accessible',pass:!(await current()).deckVisible});
+const lower=await current();
+results.push({name:'underside accessible',pass:!lower.deckVisible&&lower.standAlpha>0});
+const [shot]=await Promise.all([p.waitForEvent('download'),p.click('#qxSnapshot')]);
+const png=fs.readFileSync(await shot.path());
+const state=await p.evaluate(()=>_qx3d.qualityState());
+const dim=[png.readUInt32BE(16),png.readUInt32BE(20)];
+const blobOK=await p.evaluate(async data=>{
+  const photo=new Image();
+  photo.src='data:image/png;base64,'+data;await photo.decode();
+  const canvas=document.createElement('canvas');canvas.width=64;canvas.height=36;
+  const ctx=canvas.getContext('2d');ctx.drawImage(photo,0,0,64,36);
+  const rgb=new Uint32Array(ctx.getImageData(0,0,64,36).data.buffer);
+  return new Set(rgb).size>64&&rgb.every(x=>(x>>>24)>0);
+},png.toString('base64'));
+results.push({name:'rendered 3D view saved',dim,file:shot.suggestedFilename(),pass:
+  blobOK && png.readUInt32BE(0)===0x89504e47 && dim[0]===state.width && dim[1]===state.height &&
+  shot.suggestedFilename().endsWith('-'+dim.join('x')+'.png')});
+await shot.delete();
 // Точки, в которых раньше камера проходила через крышу, пол и боковую стену.
 // Измеряем положение независимо от фона прибора и режима освещения.
 for(const mode of ['hangar','night']){
   await p.evaluate(id=>viz3d.setSceneBg(id),mode);
   const edge=[];
-  for(const [rotX,rotY] of [[1.4,0],[-1.4,-.7],[0,0],[0,Math.PI/2],[.63,2.2],[-.42,3.6]]){
+  for(const [rotX,rotY] of [[1.4,0],[-1.4,-.7],[Math.PI/2,.02],[-Math.PI/2,.02],[1.72,.03],[-1.73,-.09],[0,0],[0,Math.PI/2],[.63,2.2],[-.42,3.6]]){
     const prev=await p.evaluate(({rotX,rotY})=>{
       const s=_qx3d,n=s.environmentState().frames;
       s.setCamera({rotX,rotY,dist:420,snap:true});return n;

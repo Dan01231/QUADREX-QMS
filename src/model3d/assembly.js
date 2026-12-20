@@ -66,10 +66,18 @@ const PART_INFO = {
     inletMount: {title:"Кронштейн входного узла", desc:"Входной узел опирается на раму одной стойкой посередине, как камеры анализатора: хомут-полукольцо на кожухе печи, колонна коробчатого сечения и пятка на поперечине. Поперечина связывает лонжероны в створе стойки."},
     inletBlock: {title:"Газовый и термодесорбционный ввод — A", desc:"Базовый тракт: лайнер → натекатель → обогреваемая линия → EI-источник. Разделение потока ограничивает вакуумную нагрузку. Печь не сохраняет произвольное вещество неизменённым; Зонд B и атмосферный интерфейс C выбираются как отдельные сменные модули."}
 };
-function create3DScene(container){
+function create3DScene(container,progress){
+  const steps=qxSceneSteps(container,!!progress);
+  if(progress)return progress(steps);
+  let p;
+  do{p=steps.next();}while(!p.done);
+  return p.value;
+}
+function* qxSceneSteps(container,incremental){
   let raf=0,ro=null,disposed=false,hall=null,dirty=true,lastPaint=0,frameCount=0;
   const unbind=[];
   let wiringInspector=null;
+  let drawing=null;
   function listen(node,type,handler,opts){
     const run=ev=>{
       if(disposed)return;
@@ -90,20 +98,28 @@ function create3DScene(container){
   camera.position.set(9, 6, 11);
   camera.lookAt(0,0,0);
 
-  /* ---- параметры качества берутся из настроек пользователя (вкладка «Настройки»):
-     облегчённый режим снижает нагрузку на слабых устройствах — отключает сглаживание,
-     ограничивает плотность пикселей и уменьшает разрешение карты теней. ---- */
+  // Прибор, мастерская и буфер кадра используют один профиль качества.
   const perf = (window.SettingsStore && window.SettingsStore.get()) || {shadows:true, aa:true, perfMode:false};
-  const shadowMapRes = perf.perfMode ? 1024 : 2048;
+  const profile=window.QXGraphics?.profile(perf)||{level:"medium",detail:1,shadow:2048,anisotropy:4};
 
   // Preserve fine surface depth while near=.003 allows unrestricted internal flight.
-  const renderer = new THREE.WebGLRenderer({antialias: perf.aa && !perf.perfMode, alpha:true, logarithmicDepthBuffer:true, powerPreference:"high-performance"});
-  renderer.setSize(container.clientWidth, container.clientHeight);
-  renderer.setPixelRatio(typeof effectivePixelRatio === "function" ? effectivePixelRatio(perf) : Math.min(window.devicePixelRatio, perf.perfMode ? 1 : 2));   /* 1.42: настройка «Плотность пикселей» */
+  const renderer = new THREE.WebGLRenderer({antialias:!!perf.aa,alpha:true,logarithmicDepthBuffer:true,
+    powerPreference:profile.level==="low"?"low-power":"high-performance"});
+  const graphics=window.QXGraphics?.attach(renderer,perf,profile);
+  const contact=window.QXSceneDraw?.contactShade(THREE,renderer,profile);
+  if(graphics)graphics.resize(container.clientWidth,container.clientHeight);
+  else{
+    renderer.setSize(container.clientWidth,container.clientHeight);
+    renderer.setPixelRatio(1);
+  }
+  window.QXPurchased?.printing(profile);
+  const shadowMapRes=profile.shadow;
   renderer.setClearColor(0x000000, 0);
   renderer.shadowMap.enabled = perf.shadows;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  container.innerHTML = "";
+  renderer.shadowMap.autoUpdate=false;
+  renderer.shadowMap.needsUpdate=true;
+  if(!incremental)container.innerHTML = "";
   container.appendChild(renderer.domElement);
   renderer.domElement.style.display = "block"; // убирает строчный зазор и обрезку канваса по краю
   /* 1.43: ПОТЕРЯ ГРАФИЧЕСКОГО КОНТЕКСТА. Браузер может отобрать контекст WebGL (спящий режим, смена видеоадаптера, нехватка памяти). three.js
@@ -117,8 +133,11 @@ function create3DScene(container){
     const btn = document.createElement("button"); btn.type = "button"; btn.className = "mini-btn"; btn.id = "qxContextRestoreBtn"; btn.textContent = "Пересоздать 3D-сцену";
     listen(btn, "click", ()=>{ if(typeof reinit3D === "function") reinit3D(); });
     box.appendChild(h); box.appendChild(t); box.appendChild(btn); ctxBox.appendChild(box); container.appendChild(ctxBox); }   /* appendChild: стенд verify3d не знает append */
-  listen(renderer.domElement, "webglcontextlost", e=>{ e.preventDefault(); ctxState.lost = true; ctxState.count++; ctxBox.style.display = "flex"; }, false);
-  listen(renderer.domElement, "webglcontextrestored", ()=>{ ctxState.lost = false; ctxBox.style.display = "none"; }, false);
+  listen(renderer.domElement, "webglcontextlost", e=>{ e.preventDefault(); ctxState.lost = true; ctxState.count++; contact?.release(); ctxBox.style.display = "flex"; }, false);
+  listen(renderer.domElement, "webglcontextrestored", ()=>{ ctxState.lost=false;ctxBox.style.display="none";
+    renderer.shadowMap.needsUpdate=true;
+    if(hall&&scene3dBgId!=="basic")bindEnvironment(hall.reflection(renderer,true));
+    dirty=true; }, false);
 
   scene.add(new THREE.AmbientLight(0x445566, 1.2));
   const dl = new THREE.DirectionalLight(0xffffff, 0.9); dl.position.set(6,10,8); scene.add(dl);
@@ -131,7 +150,7 @@ function create3DScene(container){
      теневой камеры пересчитываются под текущий габарит сборки в fitShadowToAssembly(). ---- */
   dl.castShadow = perf.shadows;
   dl.shadow.mapSize.set(shadowMapRes, shadowMapRes);
-  dl.shadow.bias = -0.0008;
+  dl.shadow.bias=-1.32/shadowMapRes;
   dl.shadow.normalBias = 0.02;
   scene.add(dl.target);
   function fitShadowToAssembly(group){
@@ -145,7 +164,8 @@ function create3DScene(container){
     dl.target.updateMatrixWorld();
     const cam = dl.shadow.camera;
     cam.left = -radius; cam.right = radius; cam.top = radius; cam.bottom = -radius;
-    cam.near = 0.1; cam.far = radius*4;
+    cam.near=.1;cam.far=radius*3;
+    dl.shadow.normalBias=radius*1.45/shadowMapRes;
     cam.updateProjectionMatrix();
   }
 
@@ -287,7 +307,55 @@ function create3DScene(container){
     cubeTex.needsUpdate = true;
     return cubeTex;
   }
-  const studioEnvMap = buildStudioEnvMap();
+  // Две линейные группы светильников в полированной стали. Положение задано
+  // направлениями относительно зала. Плавное расширение блика зависит от
+  // шероховатости материала. Надписи и заводская маркировка рисуются отдельно.
+  const shopLight={value:1};
+  function linearReflections(program){
+    program.uniforms.qxShop=shopLight;
+    program.fragmentShader='uniform float qxShop;\n'+program.fragmentShader.replace(
+      '#include <tonemapping_fragment>',`
+      vec3 eyeDir=normalize(vViewPosition);
+      vec3 ray=inverseTransformDirection(reflect(-eyeDir,normal),viewMatrix);
+      float g=clamp(roughnessFactor,.05,1.);
+      float edge=g*g*.72;
+      float key=abs(ray.y-.39+ray.x*.12);
+      float upper=abs(ray.y-.81-ray.z*.16);
+      float back=abs(ray.y+.31+ray.x*.07);
+      float side=abs(ray.x+.56+ray.z*.16);
+      vec3 soft=vec3(.75,.91,1.)*(.34*(1.-smoothstep(.052,.118+edge,key))+
+                       .18*(1.-smoothstep(.03,.19+edge,back)));
+      soft+=vec3(1.,.89,.68)*(.38*(1.-smoothstep(.015,.048+edge,upper))+
+                             .14*(1.-smoothstep(.02,.12+edge,side)));
+      float grazing=1.-clamp(dot(normal,eyeDir),0.,1.);
+      soft+=vec3(.66,.81,1.)*(.056+.18*grazing*grazing*grazing);
+      vec3 steel=gl_FragColor.rgb+diffuseColor.rgb*soft*metalnessFactor*(1.-.73*g)*qxShop;
+      // Сохраняем форму блика в светлой зоне, в том числе на хромированных фасках.
+      vec3 shoulder=max(steel-.76,vec3(0.));
+      gl_FragColor.rgb=min(steel,vec3(.76))+.24*shoulder/(shoulder+.24);
+      #include <tonemapping_fragment>`);
+  }
+  const reflectionKey=()=>'qx-workshop-steel-v1';
+  const studio=buildStudioEnvMap();
+  let studioEnvMap=studio;
+  function bindEnvironment(texture){
+    const next=texture||studio;
+    if(next===studioEnvMap)return;
+    const before=studioEnvMap;
+    studioEnvMap=next;
+    scene.environment=next;
+    const seen=new Set();
+    assemblyGroup?.traverse(o=>{
+      if(!o.isMesh)return;
+      for(const m of Array.isArray(o.material)?o.material:[o.material]){
+        if(!m||seen.has(m)||m.envMap!==before)continue;
+        seen.add(m);
+        m.envMap=next;
+        if(m.metalness>.3)m.envMapIntensity=next===studio ? .88:1.12;
+        m.needsUpdate=true;
+      }
+    });
+  }
   scene.environment = studioEnvMap;
 
   /* ---- процедурная текстура микрорельефа металла (шум + направленные риски шлифовки) ----
@@ -297,13 +365,19 @@ function create3DScene(container){
      на каждую деталь. */
   function buildMetalNoiseTexture(finish){
     let seed=0x51584d53;const noise=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-    const size = 256;
-    const c = document.createElement("canvas"); c.width = c.height = size;
-    const ctx = c.getContext("2d");
-    const img = ctx.createImageData(size, size);
-    for(let i=0;i<size*size;i++){
-      const v = finish === 'cast' ? 157 + noise()*88 : finish === 'molded' ? 183 + noise()*46 : 175 + noise()*65;
-      img.data[i*4]=v; img.data[i*4+1]=v; img.data[i*4+2]=v; img.data[i*4+3]=255;
+    const size=finish||profile.detail<2 ? 256 : 512;
+    const c=document.createElement("canvas");c.width=c.height=size;
+    const ctx=c.getContext("2d"),img=ctx.createImageData(size,size);
+    for(let y=0;y<size;y++){
+      const pass=finish?0:(noise()-.5)*42;
+      let scratch=0;
+      for(let x=0;x<size;x++){
+        const i=(y*size+x)*4;
+        scratch=.87*scratch+(noise()-.5)*12;
+        const v=finish==='cast'?163+noise()*85:finish==='molded'?188+noise()*45:
+          192+pass+scratch+noise()*30;
+        img.data[i]=v;img.data[i+1]=v;img.data[i+2]=v;img.data[i+3]=255;
+      }
     }
     ctx.putImageData(img,0,0);
     ctx.globalAlpha = 0.16;
@@ -357,6 +431,50 @@ function create3DScene(container){
     const k = Math.min(1, Math.max(0.1, (arc === undefined ? Math.PI*2 : Math.abs(arc))/(Math.PI*2)));
     return Math.max(Math.floor(n) || 0, Math.ceil(t*q*k/4)*4);
   }
+  // Прямые стенки и крышки плоских деталей. Для однослойного профиля без
+  // фаски известен точный размер сетки сразу после триангуляции. Записываем
+  // в массивы без промежуточных массивов дублей вершин и векторов UV. Порядок
+  // треугольников, группы и развёртка совпадают с ExtrudeGeometry Three r128.
+  function straightPlate(T,shape,options,prototype){
+    const {shape:rim,holes}=shape.extractPoints(options.curveSegments);
+    if(!T.ShapeUtils.isClockWise(rim)){
+      rim.reverse();
+      for(const hole of holes)if(T.ShapeUtils.isClockWise(hole))hole.reverse();
+    }
+    const tris=T.ShapeUtils.triangulateShape(rim,holes);
+    const loops=[rim,...holes],points=loops.flat();
+    const cap=tris.length*6,total=cap+6*points.length;
+    const xyz=new Float32Array(3*total),uv=new Float32Array(2*total);
+    const depth=options.depth;
+    let i=0,j=0;
+    function emit(p,z,u,v){
+      xyz[i++]=p.x;xyz[i++]=p.y;xyz[i++]=z;
+      uv[j++]=u;uv[j++]=v;
+    }
+    function face(k,z){
+      const p=points[k];emit(p,z,p.x,p.y);
+    }
+    for(const t of tris){face(t[2],0);face(t[1],0);face(t[0],0);}
+    for(const t of tris){face(t[0],depth);face(t[1],depth);face(t[2],depth);}
+    for(const loop of loops){
+      for(let k=loop.length-1;k>=0;k--){
+        const a=loop[k],b=loop[k===0?loop.length-1:k-1];
+        const horizontal=Math.abs(a.y-b.y)<.01;
+        const x=horizontal?a.x:a.y,y=horizontal?b.x:b.y;
+        emit(a,0,x,1);emit(b,0,y,1);emit(a,depth,x,1-depth);
+        emit(b,0,y,1);emit(b,depth,y,1-depth);emit(a,depth,x,1-depth);
+      }
+    }
+    const result=new T.BufferGeometry();
+    Object.setPrototypeOf(result,prototype);
+    result.parameters={shapes:shape,options};
+    result.type='ExtrudeGeometry';
+    result.addGroup(0,cap,0);result.addGroup(cap,total-cap,1);
+    result.setAttribute('position',new T.BufferAttribute(xyz,3));
+    result.setAttribute('uv',new T.BufferAttribute(uv,2));
+    result.computeVertexNormals();
+    return result;
+  }
   function qxSmoothRound(on){
     const T = THREE;
     if(on && !QX_ROUND.on){
@@ -380,7 +498,11 @@ function create3DScene(container){
         super(path, tsg, r, rs > 4 ? Math.max(rs, r < 0.06 ? 8 : r < 0.15 ? 12 : r < 0.5 ? 16 : 24) : rs, closed); } };
       T.ExtrudeGeometry = class extends o.Extrude { constructor(shapes, opt){
         const op = Object.assign({}, opt || {}); op.curveSegments = Math.max(op.curveSegments || 12, 20);
-        super(shapes, op); } };
+        if(op.bevelEnabled===false && !op.extrudePath && !op.UVGenerator &&
+           (op.steps===undefined||op.steps===1) && op.amount===undefined &&
+           Number.isFinite(op.depth) && !Array.isArray(shapes) && T.ShapeUtils?.triangulateShape)
+          return straightPlate(T,shapes,op,new.target.prototype);
+        super(shapes,op); } };
       QX_ROUND.on = true;
     } else if(!on && QX_ROUND.on){
       const o = QX_ROUND.orig;
@@ -405,7 +527,14 @@ function create3DScene(container){
         if(t && t.isCanvasTexture && !t.qxKeep && !seen.has(t)){ seen.add(t); t.dispose(); } } });
     return seen.size;
   }
+  // При первом открытии отдаём управление браузеру между узлами. При смене
+  // конфигурации уже запущенная сцена заменяется атомарно.
   function buildAssembly(cfg){
+    for(const _ of assemblySteps(cfg)){ /* синхронное обновление всей сборки */ }
+  }
+  function* assemblySteps(cfg){
+    drawing?.dispose();drawing=null;
+    renderer.shadowMap.needsUpdate=true;
     wiringInspector?.restore();
     qxSmoothRound(true);   // 1.32: см. «ГЛАДКИЕ ТЕЛА ВРАЩЕНИЯ»
     if(window._qxInletAnim){window._qxInletAnim.restore();window._qxInletAnim.t=-1;}
@@ -700,12 +829,65 @@ function create3DScene(container){
        Ось каждого болта совпадает с осью фланца, шестигранные головки развёрнуты
        одинаково. Раньше болты части фланцев строились цилиндрами по глобальной оси Y
        независимо от того, как повёрнут сам фланец. */
-    function boltRing(center, axisDir, ringR, count, boltR, boltLen, mat, phase){   /* phase — поворот кольца, рад (1.40) */
+    // Замкнутый осевой профиль крепежа. Вдоль граней нормали разделены,
+    // у внутренних поверхностей направление обхода противоположно наружным.
+    // Фаски — учебная реконструкция без изображения витков резьбы.
+    function fastener(profile){
+      const xyz=[],uv=[],N=24,turn=2*Math.PI/N;
+      const rows=profile.map(([radius,height,flat])=>{
+        const row=[];
+        for(let j=0;j<N;j++){
+          const theta=j*turn;
+          const r=flat?radius*Math.cos(Math.PI/6)/Math.cos((j%4-2)*turn):radius;
+          row.push([r*Math.sin(theta),height,r*Math.cos(theta)]);
+        }
+        return row;
+      });
+      function vertex(a){xyz.push(...a);uv.push(a[0],a[1]+a[2]);}
+      for(let i=0;i+1<rows.length;i++){
+        const low=rows[i],high=rows[i+1];
+        if(!profile[i][0]&&!profile[i+1][0])continue;
+        for(let j=0;j<N;j++){
+          const k=(j+1)%N;
+          if(profile[i][0]){vertex(low[j]);vertex(low[k]);vertex(high[j]);}
+          if(profile[i+1][0]){vertex(low[k]);vertex(high[k]);vertex(high[j]);}
+        }
+      }
+      const g=new THREE.BufferGeometry();
+      g.setAttribute("position",new THREE.Float32BufferAttribute(xyz,3));
+      g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+      if(g.tri)for(let k=0;k<xyz.length/3;k+=3)g.tri(k,k+1,k+2);
+      g.computeVertexNormals();
+      return g;
+    }
+    function hexFastener(r,height,bore=0){
+      const h=height/2,c=Math.min(h*.24,r*.105),top=r*.823;
+      const body=[[bore,-h],[top,-h],[r,-h+c,1],[r,h-c,1],[top,h]];
+      if(bore)body.push([bore+c*.46,h],[bore,h-c*.46],[bore,-h]);
+      else body.push([0,h]);
+      return fastener(body);
+    }
+    // Низкая головка М4 DIN 7984. Chapman & Bradshaw, Metric Low Head Cap
+    // Screws, стр. 1. Ø6,8 в пределах 6,78…7,0 мм, высота 2,8, ключ 2,5,
+    // глубина гнезда 2,3 мм. Длина и заложение в переходник — проектные.
+    function pumpScrews(x,mat){
+      const {ringR,count,shaftR:r,length:L}=cf16Mount;
+      const h=.28,k=.25/Math.sqrt(3);
+      const profile=[[0,-L],[r-.022,-L],[r,-L+.022],[r,0],
+        [.321,0],[.34,.019],[.34,h-.024],[.316,h],
+        [k+.017,h,1],[k,h-.017,1],[k,h-.23,1],[0,h-.23]];
+      const ring=boltRing(new THREE.Vector3(x,0,0),new THREE.Vector3(1,0,0),
+        ringR,count,.34,h,mat,0,fastener(profile));
+      ring.userData.feature='pumpSocketScrews';
+      ring.userData.socketScrews={...cf16Mount,acrossFlats:.25,headHeight:h};
+      return ring;
+    }
+    function boltRing(center, axisDir, ringR, count, boltR, boltLen, mat, phase,profile){   /* phase — поворот кольца, рад (1.40) */
       const axis = axisDir.clone().normalize();
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), axis);
       const u = new THREE.Vector3(1,0,0).applyQuaternion(q);
       const v = new THREE.Vector3(0,0,1).applyQuaternion(q);
-      const geo = new THREE.CylinderGeometry(boltR, boltR, boltLen, 6);
+      const geo=profile||hexFastener(boltR,boltLen);
       geo.rotateY(Math.PI/6);
       const inst = new THREE.InstancedMesh(geo, mat, count);
       const m4 = new THREE.Matrix4(), one = new THREE.Vector3(1,1,1);
@@ -739,26 +921,31 @@ function create3DScene(container){
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), axis);
       const u = new THREE.Vector3(1,0,0).applyQuaternion(q);
       const v = new THREE.Vector3(0,0,1).applyQuaternion(q);
-      const hexR = o.acrossFlats/Math.sqrt(3);       // радиус по вершинам «под ключ»
-      const sink = o.shaftR*0.10;                    // посадка головки/шайбы в плоскость
-      const nutTop = o.nutSeat + sink - o.washThk*0.75;
-      const shaftTop = o.headSeat - sink + o.headThk*0.65;
-      const shaftBot = nutTop - o.nutThk - o.shaftR*0.35;
-      const parts = [
-        {g:new THREE.CylinderGeometry(o.shaftR, o.shaftR, shaftTop-shaftBot, 12),
-         y:(shaftTop+shaftBot)/2, m:o.boltMat},
-        {g:new THREE.CylinderGeometry(hexR, hexR, o.headThk, 6), hex:true,
-         y:o.headSeat - sink + o.headThk/2, m:o.boltMat},
-        {g:new THREE.CylinderGeometry(o.washR, o.washR, o.washThk, 20),
-         y:o.nutSeat + sink - o.washThk/2, m:o.washMat},
-        {g:new THREE.CylinderGeometry(hexR, hexR, o.nutThk, 6), hex:true,
-         y:nutTop - o.nutThk/2, m:o.nutMat}
+      const hexR=o.acrossFlats/Math.sqrt(3);
+      const nutTop=o.nutSeat-o.washThk;
+      const r=o.shaftR,shaftBot=nutTop-o.nutThk-r*.35;
+      const w=o.washR,h=o.washThk/2,c=Math.min(.24*h,.04*w);
+      const l=(o.headSeat-shaftBot)/2;
+      // Крепёж касается плоскостей фланцев. Стенки шайбы и гайки сквозные.
+      // Резьбовое сопряжение показано парой соосных цилиндрических поверхностей.
+      const bore=r*1.10,nutBore=r+.001;
+      const parts=[
+        {role:'shaft',g:fastener([[0,-l],[r*.88,-l],[r,-l+r*.12],[r,l],[0,l]]),
+         y:(o.headSeat+shaftBot)/2,m:o.boltMat},
+        {role:'head',g:hexFastener(hexR,o.headThk),hex:true,
+         y:o.headSeat+o.headThk/2,m:o.boltMat},
+        {role:'washer',bore,g:fastener([[bore,-h],[w-c,-h],[w,-h+c],[w,h-c],[w-c,h],[bore,h],[bore,-h]]),
+         y:o.nutSeat-h,m:o.washMat},
+        {role:'nut',bore:nutBore,g:hexFastener(hexR,o.nutThk,nutBore),hex:true,
+         y:nutTop-o.nutThk/2,m:o.nutMat}
       ];
       const group = new THREE.Group();
       const m4 = new THREE.Matrix4(), one = new THREE.Vector3(1,1,1);
       parts.forEach(pt=>{
         if(pt.hex) pt.g.rotateY(Math.PI/6);
         const inst = new THREE.InstancedMesh(pt.g, pt.m, count);
+        inst.userData.fastener={role:pt.role,bore:pt.bore||0,shaftR:r,ringR,
+          headSeat:o.headSeat,nutSeat:o.nutSeat,axial:pt.y};
         for(let i=0;i<count;i++){
           const a = (i/count)*Math.PI*2 + (o.phase || 0);   /* 1.36: phase — поворот раскладки */
           const p = center.clone()
@@ -996,7 +1183,7 @@ function create3DScene(container){
       if(window.QXPurchased){ const QP = window.QXPurchased, lab = QP.wrap('qx143-hipaceLabel', RB + 0.004, 2.5, 0.50, (c, W, H)=>{ QP.plate(c, W, H, '#f2f3f4', '#30363c');
           /* 1.44: обозначение и фланец — двумя строками (до 1.44 «DN 63 CF-F» стоял на той же строке поверх «HiPace 80») */
           QP.text(c, 'HiPace 80', W*0.07, H*0.15, H*0.11, {bold: true, maxW: W*0.86}); QP.text(c, 'DN 63 CF-F', W*0.07, H*0.25, H*0.065, {maxW: W*0.86});
-          [['Mod.', 'PM P03 941'], ['S(N2)', '67 l/s'], ['n', '90 000 min-1'], ['Oil', 'F3'], ['Ser.-No.', '00000000']].forEach((r, i)=>{ QP.text(c, r[0], W*0.07, H*(0.39 + i*0.12), H*0.065, {maxW: W*0.30}); QP.text(c, r[1], W*0.40, H*(0.39 + i*0.12), H*0.065, {bold: true, maxW: W*0.53}); }); },
+          [['Mod.', 'PM P03 941'], ['S(N₂)', '67 l/s'], ['n', '90 000 min⁻¹'], ['Oil', 'F3'], ['Ser.-No.', '00000000']].forEach((r, i)=>{ QP.text(c, r[0], W*0.07, H*(0.39 + i*0.12), H*0.065, {maxW: W*0.30}); QP.text(c, r[1], W*0.40, H*(0.39 + i*0.12), H*0.065, {bold: true, maxW: W*0.53}); }); },
           {feature: 'turboTypeLabel', px: 384});
         const lg = new THREE.Group(); lg.rotation.set(Math.PI/2, 0, 0); const lr = new THREE.Group(); lr.rotation.z = (parts.labelAngle || 0) + Math.PI/2; lr.position.z = -12.6; lr.add(lg); lg.add(lab); own(lab, 'body'); G.add(lr); }
       const dims = {source: 'Pfeiffer Vacuum, лист данных HiPace 80 с TC 110 (раздел Dimensions), руководство PT 0208 BEN', part: 'PM P03 941', flange: 'DN 63 CF-F, Ø113,5 × 17,5, 8 × Ø8,4 на Ø92,1',
@@ -1106,9 +1293,12 @@ function create3DScene(container){
     // Замкнутая стенка. Соединяем наружный и внутренний контуры по
     // торцам цилиндра и вдоль кромок всех портов.
     function thickShell(reference,radius,wall){
-      const a=reference.attributes.position,pos=[],nrm=[],uv=[],edges=new Map(),seen=new Set(),factor=(radius-wall)/radius;
-      const read=i=>new THREE.Vector3(a.getX(i),a.getY(i),a.getZ(i));
-      const key=v=>[v.x,v.y,v.z].map(x=>Math.round(x*1e6)).join(',');
+      const a=reference.attributes.position,edges=new Map(),seen=new Set(),factor=(radius-wall)/radius;
+      // Индексируем совпадающие узлы по прежнему допуску. Нормаль, угол
+      // развёртки и пересечение с внутренней стенкой считаются один раз на
+      // узел, а не повторно на каждой из примыкающих к нему граней.
+      const nodes=new Map();
+      let count=0;
       /* 1.34: сверлёные порты (perforatedShell saddle:true). Для каждого порта и каждого z угол узла
          внутренней поверхности сдвигается так, что кромка отверстия на внутреннем радиусе лежит на том же
          цилиндре отверстия, что и наружная: dO → dI = asin(√(r²−Δz²)/Ri). Дальше сдвиг линейно сходит
@@ -1123,10 +1313,55 @@ function create3DScene(container){
           if(ad>=Math.PI/2||Math.abs(dz)>=p.r)continue;const lat=Math.sqrt(p.r*p.r-dz*dz),dO=Math.asin(Math.min(.999999,lat/radius)),dI=Math.asin(Math.min(.999999,lat/Ri)),dB=dI+.4*(Math.PI/2-dI);
           if(ad>=dB)continue;const m=ad<=dO?Math.asin(Math.min(1,radius*Math.sin(ad)/Ri)):dI+(ad-dO)*(dB-dI)/(dB-dO);if(ad<=dO+1e-5){own=Math.sign(d)*(m-ad);break;}shift+=Math.sign(d)*(m-ad);}
         const t2=th+(own!==null?own:shift);return new THREE.Vector3(Ri*Math.cos(t2),Ri*Math.sin(t2),v.z);};
-      const emit=(v,n)=>{pos.push(v.x,v.y,v.z);nrm.push(n.x,n.y,n.z);uv.push(Math.atan2(v.y,v.x)/(Math.PI*2),v.z*.1);};
-      const face=(v0,v1,v2,normal)=>{for(const v of[v0,v1,v2])emit(v,normal||new THREE.Vector3(v.x,v.y,0).normalize());};
-      for(let i=0;i<a.count;i+=3){const vs=[read(i),read(i+1),read(i+2)],ids=vs.map(key),sig=[...ids].sort().join('|');if(seen.has(sig)||vs[1].clone().sub(vs[0]).cross(vs[2].clone().sub(vs[0])).length()<1e-10)continue;seen.add(sig);face(...vs);for(const j of[0,2,1]){const v=inner(vs[j]);emit(v,new THREE.Vector3(-v.x,-v.y,0).normalize());}for(let j=0;j<3;j++){const k=(j+1)%3,ek=[ids[j],ids[k]].sort().join('|');const e=edges.get(ek);if(e)e.count++;else edges.set(ek,{count:1,a:vs[j],b:vs[k]});}}
-      for(const e of edges.values())if(e.count===1){const aa=e.a,bb=e.b,ai=inner(aa),bi=inner(bb),nn=ai.clone().sub(aa).cross(bb.clone().sub(aa)).normalize();face(aa,ai,bb,nn);face(bb,ai,bi,nn);}
+      function node(i){
+        const x=a.getX(i),y=a.getY(i),z=a.getZ(i);
+        const xx=Math.round(x*1e6),yy=Math.round(y*1e6),zz=Math.round(z*1e6);
+        const xy=Math.max(Math.abs(xx),Math.abs(yy))<33554432?xx*67108864+yy:xx+','+yy;
+        let row=nodes.get(xy);
+        if(!row){row=new Map();nodes.set(xy,row);}
+        const old=row.get(zz);
+        if(old&&Object.is(old.v.x,x)&&Object.is(old.v.y,y)&&Object.is(old.v.z,z))return old;
+        const v=new THREE.Vector3(x,y,z),w=inner(v);
+        const o={id:old?old.id:count++,v,w,out:new THREE.Vector3(x,y,0).normalize(),
+          back:new THREE.Vector3(-w.x,-w.y,0).normalize(),u:Math.atan2(y,x)/(Math.PI*2),
+          b:Math.atan2(w.y,w.x)/(Math.PI*2)};
+        row.set(zz,o);
+        return o;
+      }
+      // Входные координаты и порядок выдачи треугольников сохраняются.
+      let pos=new Float32Array(7*a.count),nrm=new Float32Array(7*a.count),uv=new Float32Array(5*a.count);
+      let p=0,q=0;
+      function emit(v,n,u){
+        if(p+3>pos.length){
+          const grow=src=>{const a=new Float32Array(src.length*2+12);a.set(src);return a;};
+          pos=grow(pos);nrm=grow(nrm);uv=grow(uv);
+        }
+        pos[p]=v.x;nrm[p++]=n.x;pos[p]=v.y;nrm[p++]=n.y;pos[p]=v.z;nrm[p++]=n.z;
+        uv[q++]=u;uv[q++]=v.z*.1;
+      }
+      function edge(a,b){
+        const pair=Math.min(a.id,b.id)*4294967296+Math.max(a.id,b.id);
+        const e=edges.get(pair);
+        if(e)e.count++;
+        else edges.set(pair,{a,b,count:1});
+      }
+      const u=new THREE.Vector3(),v=new THREE.Vector3();
+      for(let i=0;i<a.count;i+=3){
+        const A=node(i),B=node(i+1),C=node(i+2);
+        const l=Math.min(A.id,B.id,C.id),h=Math.max(A.id,B.id,C.id),m=A.id+B.id+C.id-l-h;
+        const sig=h<131072?(l*131072+m)*131072+h:l+','+m+','+h;
+        if(seen.has(sig)||u.subVectors(B.v,A.v).cross(v.subVectors(C.v,A.v)).length()<1e-10)continue;
+        seen.add(sig);
+        emit(A.v,A.out,A.u);emit(B.v,B.out,B.u);emit(C.v,C.out,C.u);
+        emit(A.w,A.back,A.b);emit(C.w,C.back,C.b);emit(B.w,B.back,B.b);
+        edge(A,B);edge(B,C);edge(C,A);
+      }
+      for(const {a:A,b:B,count} of edges.values())if(count===1){
+        const nn=u.subVectors(A.w,A.v).cross(v.subVectors(B.v,A.v)).normalize();
+        emit(A.v,nn,A.u);emit(A.w,nn,A.b);emit(B.v,nn,B.u);
+        emit(B.v,nn,B.u);emit(A.w,nn,A.b);emit(B.w,nn,B.b);
+      }
+      pos=pos.subarray(0,p);nrm=nrm.subarray(0,p);uv=uv.subarray(0,q);
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nrm,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.userData={wallMm:wall*10,feature:'closedPerforatedWall'};reference.dispose();return g;
     }
 
@@ -1145,14 +1380,30 @@ function create3DScene(container){
        holes[] даёт реальную апертуру с боковой стенкой. Ось детали — локальная +Z,
        выдавливание идёт от плоскости привязки на глубину thk вдоль этой оси, поэтому
        вызывающий код задаёт кватернион «+Z -> нужное направление» и точку привязки. */
-    function annulusPlate(rIn, rOut, thk, mat, seg){
+    // М4 по окружности Ø77,6. Обе ответные детали берут одну схему.
+    // Для учебной модели заложено отверстие Ø4,5 со свободной посадкой.
+    const bellowsMount={ringR:3.88,count:8,bore:.225};
+    const cf16Mount={ringR:1.35,count:6,bore:.225,shaftR:.20,length:1.6,depth:.96};
+    function annulusPlate(rIn, rOut, thk, mat, seg,pattern){
       const sh = new THREE.Shape();
       sh.absarc(0, 0, rOut, 0, Math.PI*2, false);
       const hole = new THREE.Path();
       hole.absarc(0, 0, rIn, 0, Math.PI*2, true);
       sh.holes.push(hole);
-      return new THREE.Mesh(new THREE.ExtrudeGeometry(sh,
-        {depth: thk, bevelEnabled:false, curveSegments: seg||28}), mat);
+      if(pattern)for(let j=0;j<pattern.count;j++){
+        const a=2*Math.PI*j/pattern.count+(pattern.phase||0);
+        const x=pattern.ringR*Math.cos(a),y=pattern.ringR*Math.sin(a);
+        const p=new THREE.Path();
+        for(let k=0;k<40;k++){
+          const angle=-2*Math.PI*k/40,u=x+pattern.bore*Math.cos(angle),v=y+pattern.bore*Math.sin(angle);
+          if(k)p.lineTo(u,v);else p.moveTo(u,v);
+        }
+        p.closePath();sh.holes.push(p);
+      }
+      const mesh=new THREE.Mesh(new THREE.ExtrudeGeometry(sh,
+        {depth:thk,bevelEnabled:false,curveSegments:seg||28}),mat);
+      if(pattern)mesh.userData.boltPattern={...pattern};
+      return mesh;
     }
 
     /* ---- НОВОЕ: плита с ПРОИЗВОЛЬНЫМ числом настоящих отверстий ----
@@ -1478,7 +1729,7 @@ function create3DScene(container){
        прежний порядок построения: от него зависят метки currentPart, индексы детей группы (qxAStartIndex, bpStart) и
        стартовые точки трасс. */
     const K = {cfg, assemblyGroup, studioEnvMap,
-      annulusPlate, bellowsAlongCurve, bellowsLen, bellowsR, boltMat, boltRing, boltStack, boreMatShared, boreSleeve,
+      cf16Mount, pumpScrews, annulusPlate, bellowsAlongCurve, bellowsLen, bellowsR, bellowsMount, boltMat, boltRing, boltStack, boreMatShared, boreSleeve,
       buildHiPace80, hipaceBracket, cabBaseY, cabFloorY, cableR, chamberEndJoint, chamberLen, chamberR, connLen, connR, detPorts,
       dynClampZ, dynEdgeY, dynEdgeZ, dynFaceN, dynHalfL, dynTermPos, dynTermRoot, dynTilt, dynZ, electricalX,
       electricalZ, feedR, flangeMat, ftBaseR, ftDir, ftZ, gaugeBaseZ, gDir, genD, genH, genPos, genW, hexNut, hexNutB,
@@ -1492,32 +1743,45 @@ function create3DScene(container){
       zBellowsFrontStart, zDetCenter, zQuadEnd, zQuadStart, zSourceCenter,
       /* выходы узлов, пока узел их не вернул: табло и вводы PG7 (электрический блок → узел ввода A), контекст модулей B/C (узел ввода A) */
       qxCtrlDispMat: null, qxThermalGlands: null, qxModuleContext: null};
+    yield 8;
     if(cfg.visMounts) QXUnits.run('mounts', K);                 // опорные платы держателя стержней
     if(cfg.visAcceptance) QXUnits.run('acceptance', K);         // область видимости иона
     if(cfg.visHousing){
+      yield 10;
       QXUnits.run('housing', K);                                // корпус камеры фильтра, патрубок откачки
 
       /* --- периферийное оборудование: турбомолекулярный насос, форвакуумная линия,
              ВЧ/DC-генератор фильтра с кабелями на реальные разъёмы и вакуумметр —
              без этого узла реальная установка физически не может работать --- */
       if(cfg.visPeriph){
+        yield 13;
         QXUnits.run('turbo', K);                                // HiPace 80, стык KF 16 форлинии
+        yield 15;
         QXUnits.run('backing-pump', K);                         // форвакуумный насос MVP 015-2, шланг DN 16
-        QXUnits.run('cabinet', K);                              // единый электрический блок
+        yield 17;
+        yield* QXUnits.steps('cabinet', K);                              // единый электрический блок
+        yield 20;
         QXUnits.run('rf-feedthrough', K);                       // ВЧ-ввод, кабели и фидеры к стержням
+        yield 21;
         QXUnits.run('gauge', K);                                // вакуумметр PKR 251
       }
     }
+    yield 22;
     if(cfg.visBellows) QXUnits.run('bellows', K);               // сильфоны тракта
     if(cfg.visLens) QXUnits.run('lens', K);                     // электростатическая линза
     if(cfg.visSource){
+      yield 24;
       QXUnits.run('source-chamber', K);                         // камера ионного источника
-      QXUnits.run('inlet-a', K);                                // узел ввода проб A и его анимация
+      yield 26;
+      yield* QXUnits.steps('inlet-a', K);                                // узел ввода проб A и его анимация
+      yield 30;
       QXUnits.run('source-feedthroughs', K);                    // вводы камеры источника
     }
     if(cfg.visInternals) QXUnits.run('source-internals', K);    // электроды источника
+    yield 32;
     if(cfg.visDetector) QXUnits.run('detector', K);             // камера детектора
     if(cfg.visInternals) QXUnits.run('detector-internals', K);  // динод и ВЭУ
+    yield 34;
     if(cfg.visBaseplate) QXUnits.run('baseplate', K);           // опорная рама
 
     currentPart = null;
@@ -1535,19 +1799,29 @@ function create3DScene(container){
       o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();
     });
     applyDetectorEnvelope();
-    if(K.qxModuleContext&&window.QXBuildInlets){window.QXInlets.scene=QXBuildInlets(K.qxModuleContext);applyDetectorEnvelope();}   /* 1.35: оболочки модуля B/C — тоже «камеры» */
+    yield 36;
+    if(K.qxModuleContext&&window.QXBuildInlets){
+      window.QXInlets.scene=yield* qxInletSteps(K.qxModuleContext);
+      applyDetectorEnvelope();
+    }
+    yield 55;   /* 1.35: оболочки модуля B/C — тоже «камеры» */
     assemblyGroup.traverse(obj=>{
       if(obj.isMesh)QXConnections.finishPCB(obj);
+      if(obj.material?.map?.isCanvasTexture)obj.material.map.anisotropy=profile.anisotropy;
       const material = obj.material;
       if(obj.isMesh && material && material.isMeshStandardMaterial){
         const finish = material.userData && material.userData.finish;
         if(material.metalness > 0.3){
           material.envMap = studioEnvMap;
-          material.envMapIntensity = 0.85;
+          material.envMapIntensity=studioEnvMap===studio ? .88 : 1.12;
         }
-        if((finish || material.metalness > 0.3) && obj.geometry.attributes.uv){
+        if(profile.detail>0&&(finish||material.metalness>.3)&&!material.map&&obj.geometry.attributes.uv){
           const grain = finish === 'cast' ? castGrain : finish === 'molded' ? moldedGrain : metalNoiseTex;
           material.roughnessMap = material.bumpMap = grain;
+          if(profile.detail>=1 && material.metalness>.3 && finish!=='molded'){
+            material.onBeforeCompile=linearReflections;
+            material.customProgramCacheKey=reflectionKey;
+          }
           material.bumpScale = finish === 'cast' ? 0.0025 : finish === 'molded' ? 0.001 : 0.00035;
           material.needsUpdate = true;
         }
@@ -1556,16 +1830,21 @@ function create3DScene(container){
       // тень — PCF-карта не учитывает альфа-канал и даёт от стекла сплошную чёрную тень
       if(obj.isMesh){
         const transparent = !!(obj.material && obj.material.transparent);
-        obj.castShadow = !transparent;
+        obj.castShadow=!transparent&&!obj.userData.label;
         obj.receiveShadow = true;
       }
     });
 
     qxSmoothRound(false);
     scene.add(assemblyGroup);
+    if(window.QXSceneDraw && THREE.InterleavedBuffer && typeof renderer.getContext==="function"){
+      drawing=QXSceneDraw.create(THREE,scene,renderer,assemblyGroup,profile.level);
+      for(const portion of drawing.build())yield 56+portion*11;
+      yield 67;
+    }
     fitShadowToAssembly(assemblyGroup);
     fitGroundToAssembly(assemblyGroup);
-    if(hall) hall.fit(assemblyGroup,window.QXGroundBounds);
+    if(hall)hall.fit(assemblyGroup,window.QXGroundBounds);
     dirty=true;
     qxLabelAnchors = null;   /* 1.41: подписи пересчитают якоря */
     /* ---- РАЗМЕРЫ ДЛЯ РЕЖИМА ОБУЧЕНИЯ (чертёжная простановка) ----
@@ -1621,7 +1900,27 @@ function create3DScene(container){
       `Осевой габарит сборки ≈ 592,5 мм; параметры проектные, не паспортные.`;
   }
 
-  buildAssembly(quadConfig);
+  yield 7;
+  try{yield* assemblySteps(quadConfig);}finally{qxSmoothRound(false);}
+  yield 68;
+  if(incremental && scene3dBgId!=="basic" && window.QXHangar){
+    try{
+      hall=yield* qxHangarSteps(THREE,perf.perfMode,profile);
+      hall.fit(assemblyGroup,window.QXGroundBounds);
+      scene.add(hall.catcher);
+    }catch(error){
+      console.error("Не удалось создать 3D-ангар",error);
+      hall?.dispose();hall=null;scene3dBgId="basic";
+      showToast("Ангар недоступен. Включена координатная сетка.","error");
+    }
+  }
+  if(hall?.prepare){
+    yield* hall.prepare(renderer,scene3dBgId==="night");
+    bindEnvironment(hall.reflection(renderer));
+  }
+  yield 82;
+  if(incremental && window.QXSceneDraw?.prime)yield* QXSceneDraw.prime(THREE,scene,camera,renderer,assemblyGroup);
+  yield 96;
 
   /* ---- траектория иона ---- */
   let trajLine = null, marker = null, traj = null, animT = 0, animDuration = 4.0, animPlaying = true, swarmGroup = null;
@@ -1896,6 +2195,7 @@ function create3DScene(container){
     dirty=true;
     dl.castShadow = on;
     renderer.shadowMap.enabled = on;
+    renderer.shadowMap.needsUpdate=on;
     scene.traverse(o=>{ if(o.material) o.material.needsUpdate = true; });
     const a = document.getElementById("vis_shadows"), b = document.getElementById("settingsShadowToggle");
     if(a) a.checked = on;
@@ -2068,6 +2368,8 @@ function create3DScene(container){
   } };
   // Полный граф для тестов: включены скрытые дочерние объекты, численные вершины и материалы.
   window._qx3d.getAssembly=()=>assemblyGroup;
+  window._qx3d.qualityState=()=>graphics?{...graphics.status(),contactShadows:!!contact?.active()}:null;
+  window._qx3d.drawState=()=>drawing ? {...drawing.stats} : null;
   let inspectionSnapshot=null,inspectionMaterials=new Map();
   // Временное сечение использует уже рассчитанные точки. Оно не меняет
   // настройки видимости, полную длительность, фазу или начальные условия.
@@ -2216,11 +2518,42 @@ function create3DScene(container){
   window._qx3d.columnChanged=()=>{
     clearPartHighlight();hidePartDims();partTooltip.style.display='none';hoveredPartKey=null;dirty=true;
   };
-  window._qx3d.rebuildInlet=function(){
-    buildAssembly(quadConfig);
+  let rebuilding=false,rebuildAgain=false;
+  function finishInlet(){
     syncFlightGenerator();
     clearPartHighlight();hidePartDims();partTooltip.style.display="none";
     updateCutRange();applyCutaway();window.QXInlets?.sync();
+    dirty=true;
+  }
+  window._qx3d.rebuildInlet=function(interactive=false){
+    if(rebuilding){
+      // Проба могла поменяться на соседней вкладке во время смены ввода.
+      rebuildAgain=true;
+      return window.__qxSceneReady;
+    }
+    if(interactive&&incremental&&!viz3d&&qxScenePending)return window.__qxSceneReady;
+    if(interactive&&incremental&&viz3d&&!qxScenePending){
+      rebuilding=true;
+      camReleaseAll();
+      graphics?.restore();
+      window.QXInlets.scene=null;
+      return prepare3DScene(async drive=>{
+        try{
+          do{
+            rebuildAgain=false;
+            await drive(assemblySteps(quadConfig));
+          }while(rebuildAgain);
+          finishInlet();
+        }finally{
+          qxSmoothRound(false);
+          rebuilding=false;
+          camReleaseAll();
+          dirty=true;
+        }
+      });
+    }
+    buildAssembly(quadConfig);
+    finishInlet();
   };
   window._qx3d.playInletAnim=function(){if(window.QXInlets?.mode==='D')return false;if(window.QXInlets&&QXInlets.mode!=='A')QXInlets.start();else if(window.__qxPlayInlet)window.__qxPlayInlet();};
   /* Тестовый API рамповой печи: выбор профиля термостабильности и чтение
@@ -2237,33 +2570,20 @@ function create3DScene(container){
     const prof = F.profiles[F.profile];
     return {profile: F.profile, label: prof.label, Tboil: prof.Tboil, Tlimit: prof.Tlimit, T: A.T};
   };
-  /* Тестовый API навигации камеры: setCamera({rotY, rotX, dist, target:[x,y,z]})
-     пишет прямо в «желаемое» состояние (camEase сгладит), и снимает мягкую стену —
-     нужно для автоматических скриншотов сборки и для сценарных проверок вида. */
+  // Управление видом сборки из панели осмотра и сценариев проверки.
   window._qx3d.setCamera = function(o){
     dirty=true;
-    if(o.rotY !== undefined) rotYWant = o.rotY;
-    if(o.rotX !== undefined) rotXWant = o.rotX;
-    if(o.dist !== undefined) camDistWant = Math.max(CAM_MIN, o.dist);
-    if(o.target) camTargetWant.set(o.target[0]||0, o.target[1]||0, o.target[2]||0);
-    camEase = CAM_EASE_JUMP;
-    /* snap: немедленно применить состояние (минуя сглаживание) — для автоматических
-       скриншотов и проверок вида; soft-wall отключается на время settleMs. */
+    if(Number.isFinite(o.rotY))rotYWant=o.rotY;
+    if(Number.isFinite(o.rotX))rotXWant=o.rotX;
+    if(Number.isFinite(o.dist))camDistWant=Math.max(CAM_MIN,o.dist);
+    if(o.target?.length===3&&Array.from(o.target).every(Number.isFinite))camTargetWant.set(...o.target);
+    camEase=CAM_EASE_JUMP;
     if(o.snap){
-      rotY = rotYWant; rotX = rotXWant; camDist = camDistWant;
-      if(o.target) camTarget.copy(camTargetWant);
-      camera.position.set(camTarget.x + camDist*Math.sin(rotY)*Math.cos(rotX),
-        camTarget.z, camTarget.y + camDist*Math.sin(rotX));
-      camera.position.z = camTarget.z + camDist*Math.cos(rotY)*Math.cos(rotX);
-      camera.position.y = camTarget.y + camDist*Math.sin(rotX);
-      camera.lookAt(camTarget);
+      rotY=rotYWant;rotX=rotXWant;camDist=camDistWant;
+      camTarget.copy(camTargetWant);
+      aimCamera();
       camera.near=.003; // Внутренний пролёт доступен при любой орбитальной дистанции.
       camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
-    }
-    if(o.noWall){
-      const f = camWall;
-      camWall = function(){};
-      setTimeout(()=>{ camWall = f; }, Math.round((o.settleMs||2500)));
     }
   };
   /* Снимок фактического состояния камеры — для проверок, что вид применился. */
@@ -2273,55 +2593,9 @@ function create3DScene(container){
   /* Сама камера — для автотестов (проекция мировых точек в экран) и плагинов. */
   window._qx3d.camera = camera;
 
-  /* ---- камера: два режима навигации ----------------------------------------
-     Оба режима считают положение камеры по одной и той же формуле в animate():
-       eye = camTarget + camDist·(sin rotY·cos rotX, sin rotX, cos rotY·cos rotX),
-       взгляд направлен в camTarget.
-     ЛКМ в ОБОИХ режимах делает одно и то же — облёт: камера идёт по сфере вокруг camTarget,
-     сама цель стоит в мире, сборка не поворачивается ни на градус.
-
-     ПОЧЕМУ ОБЛЁТ, А НЕ ПОВОРОТ НА МЕСТЕ (правка фазы 24). До неё свободный режим вертел
-     ГОЛОВУ: фиксировалась ТОЧКА СТОЯНИЯ, а цель пересчитывалась так, чтобы наблюдатель
-     остался ровно на месте. Арифметически это честный поворот камеры, но для осмотра
-     сборки жест непригоден: взгляд уходит С МОДЕЛИ, и уже через 200 px перетаскивания в
-     кадре пустой пол, а вернуться можно только двойным кликом по детали (если она ещё
-     видна) или кнопкой вида. Отзыв Данила: «нет возможности поворачивать камеру в НЕ
-     адаптивном режиме, поворот только объекта можно сделать, саму камеру нельзя нормально
-     вертеть» — то есть жест, который во всех CAD (Компас, SolidWorks, Blender) означает
-     «покажи с другой стороны», не показывал ничего.
-     Поворот на месте при этом не потерян и мыши не нужен: облёт вырождается в него сам,
-     когда цель близко. На упоре подъезда (camDist = CAM_MIN = 0,15 юнита = 1,5 мм)
-     наблюдатель обходит точку в полутора миллиметрах от глаза — это и есть разворот на
-     месте с точностью до 1,5 мм. Отдельным жестом он оставлен СТРЕЛКАМ клавиатуры
-     (camTurnHead): там он к месту, потому что рядом W/A/S/D — «иди и смотри по сторонам».
-
-     Чем режимы различаются:
-     · «Свободная камера» (по умолчанию, camAdaptive = false) — цель уводится куда угодно
-       (панорама, пролёт, колесо к точке под курсором, ход клавишами), мягкая стена мерит
-       ТОЧКУ СТОЯНИЯ, ЛКМ целиком принадлежит камере;
-     · «Адаптивный обзор» (camAdaptive = true) — поворотный стол: стена мерит ЦЕЛЬ, кнопка
-       вида стягивает её на сборку, если цель увели дальше габарита, поэтому сборка всегда
-       остаётся в кадре.
-
-     ГЛАВНОЕ ОГРАНИЧЕНИЕ, из которого выросла сетка пола. «Камера облетела объект» и «объект
-     повернулся перед камерой» дают ОДНУ И ТУ ЖЕ картинку — это не недоработка кода, а
-     свойство проекции; свет мировой, поэтому даже блики не выдают разницы. Любое движение
-     камеры неизбежно смещает изображение сборки в кадре, и без неподвижного ориентира
-     наблюдатель приписывает это смещение самой сборке. Поэтому вопрос «двигается объект или
-     камера» решается не арифметикой поворота, а наличием пола в кадре: пол мировой, едет
-     вместе с моделью — и движение читается как перемещение наблюдателя. См. buildGround().
-
-     Панорама (ПКМ/СКМ) и двойной клик в обоих режимах одинаковы: сдвиг camTarget при
-     постоянных rotY/rotX/camDist переносит eye на тот же вектор — это боковой пролёт камеры.
-
-     Двойной клик по детали ставит camTarget в точку под курсором — это одновременно перенос
-     центра вращения (как «Установить ЦВ» в Компас-3D) и перелёт камеры к детали: цель едет
-     вместе с точкой стояния, а дальнейший облёт идёт уже вокруг выбранной детали. После
-     правки фазы 24 смысл жеста в двух режимах СОВПАЛ — раньше в свободном режиме он был
-     единственным способом вернуть взгляд на модель.
-
-     Переключение режимов не даёт скачка картинки: rotY/rotX/camDist/camTarget общие,
-     а точка стояния при смене режима не пересчитывается вовсе. */
+  /* При облёте меняется положение наблюдателя вокруг опорной точки.
+     При свободном осмотре поворачивается взгляд с неизменного места.
+     Оба варианта используют один непрерывный базис, включая зенит и надир. */
   /* Пределы поводка camDist. ВСЕ переводы в миллиметры здесь и ниже сделаны по масштабу сцены
      из scene.js: MM = 0.1, то есть 1 юнит = 10 мм. Кадр при угле обзора 45° по вертикали —
      2·d·tg22,5° = 0,828·d юнита.
@@ -2338,7 +2612,16 @@ function create3DScene(container){
      far = 900. На 300 + 80 единиц (дальний край установки на полном отъезде) это 1,5·10⁻⁴
      единицы (1,5 мкм) против зазора 0,002 (20 мкм) по правилу ряби — запас 13 градаций. */
   const CAM_MIN = 0.15, CAM_MAX = 420;
-  const UP_Y = new THREE.Vector3(0,1,0);
+  const turn=2*Math.PI;
+  const nearest=(angle,reference)=>angle+turn*Math.round((reference-angle)/turn);
+  function aimCamera(){
+    const x=Math.sin(rotY),z=Math.cos(rotY),s=Math.sin(rotX),c=Math.cos(rotX);
+    camera.position.set(camTarget.x+camDist*x*c,camTarget.y+camDist*s,camTarget.z+camDist*z*c);
+    // Производная направления по углу места единична и в полюсах.
+    // Постоянная мировая вертикаль в этой точке параллельна взгляду.
+    camera.up.set(-x*s,c,-z*s);
+    camera.lookAt(camTarget);
+  }
   /* ДВА СОСТОЯНИЯ КАМЕРЫ: запрошенное (…Want) и нарисованное. Ввод пишет только в запрошенное,
      animate() каждый кадр подтягивает к нему нарисованное по экспоненте. Зачем так:
      · движение перестаёт быть рывками — щелчок колеса, двойной клик и кнопка вида это разовый
@@ -2384,42 +2667,16 @@ function create3DScene(container){
       p.z - camDistWant*Math.cos(rotYWant)*Math.cos(rotXWant)
     );
   }
-  /* МЯГКАЯ СТЕНА ВОКРУГ СБОРКИ. Наблюдателя нельзя отпускать в пустоту: сборка построена вокруг
-     начала координат и имеет габарит ~25 единиц, поэтому предел — (30 + camDistWant) от него.
-     Слагаемое camDistWant разрешает отойти тем дальше, чем шире кадр: на отъезде панорама иначе
-     упиралась бы в стену. Без предела пролёт вперёд и панорама уводят камеру туда, где не видно
-     ни сборки, ни пола, — именно так модель и «терялась».
-     Стена МЯГКАЯ, и это правка фазы 22. Прежний кламп срабатывал в момент ввода и одним
-     присваиванием: camTargetWant.setLength(lim). Пока предел переступала панорама, разницы почти
-     не было — её шаг мал. Но в свободном режиме поворот головы намеренно НЕ клампился (иначе
-     наблюдателя уносило бы при простом вращении), а поворот ведёт цель по сфере радиуса camDist
-     вокруг неподвижной точки стояния, то есть после разворота |цель| могло превысить предел на
-     2·camDist. Первое же нажатие W или движение с зажатой ПКМ вызывало кламп — и картинка
-     прыгала на эти 2·camDist: при рабочем поводке 15 это 30 единиц, то есть 300 мм — больше, чем
-     вся установка (250 мм), и в 2,4 раза больше высоты кадра (0,828·15 = 12,4 единицы = 124 мм).
-     Теперь возврат размазан по кадрам: animate() каждый кадр снимает долю f = 1 − e^(−dt/0,13)
-     от превышения. Скорость возврата пропорциональна превышению, поэтому у стены есть
-     равновесие: ход клавишами со скоростью v держит наблюдателя за границей на v·0,13, а это
-     0,156·camDist — при любом зуме 19% высоты кадра (кадр = 0,828·camDist), и на отъезде 90
-     означает 14 единиц, то есть 140 мм из 746. Отпустил клавишу — плавно втянуло назад.
-     Ни одного скачка в принципе.
-     ЧТО ИМЕННО ограничивается — зависит от режима, и это не мелочь:
-     · адаптивный обзор обещает «сборка остаётся в кадре», значит ограничивать надо ЦЕЛЬ (она же
-       центр вращения): камера ходит вокруг неё по сфере, и цель у сборки = сборка в кадре;
-     · свободная камера обещает «двигается наблюдатель», значит ограничивать надо ТОЧКУ СТОЯНИЯ.
-       Возврат сдвигает всю связку (цель едет на тот же вектор), поэтому ни ракурс, ни дистанция
-       не меняются — наблюдателя просто подтягивает назад.
-     ЧТО ИЗМЕНИЛА ФАЗА 24, отдавшая ЛКМ облёт. В свободном режиме поворот снова двигает точку
-     стояния — она идёт по сфере радиуса camDist вокруг цели, значит |глаз| может выйти за
-     предел на camDist. Лечения это не требует, и вот почему: скачок в фазе 22 давал не сам
-     выход за предел, а жёсткий кламп одним присваиванием, — а его больше нет. Мягкая стена
-     снимает превышение долями за кадр и тянет цель вместе с наблюдателем, поэтому облёт у
-     стены выглядит как облёт с медленным приближением к сборке, то есть как обещание режима
-     («двигается наблюдатель»), а не как рывок. В адаптивном симметрично: облёт не двигает
-     цель, и стена о нём не знает вовсе. Заметное движение стена даёт в одном случае —
-     переключением режима на адаптивный после дальнего пролёта: мерка сменилась, и цель
-     подтягивается к сборке. Это ровно то, что обещает режим, и делает он это плавно. */
-  function camWall(f){ /* Свободный пролёт включён всегда; мягкая граница отключена. */ }
+  function limitPivot(){
+    if(!camAdaptive||wiringInspector?.active()||inspectionSnapshot||explodeActive())return;
+    const box=window.QXGroundBounds;
+    if(!box?.physicalMin||!box?.physicalMax)return;
+    const lo=box.physicalMin,hi=box.physicalMax;
+    const zone=Math.min(.06,camDistWant*.03);
+    camTargetWant.set(Math.max(lo[0]-zone,Math.min(hi[0]+zone,camTargetWant.x)),
+      Math.max(lo[1]-zone,Math.min(hi[1]+zone,camTargetWant.y)),
+      Math.max(lo[2]-zone,Math.min(hi[2]+zone,camTargetWant.z)));
+  }
   /* Перенос ЦЕЛИ вдоль оси взгляда: +d назад, −d вперёд. Точка стояния уезжает на тот же
      вектор (дистанция не меняется), то есть это пролёт камеры вперёд, а не изменение зума. */
   function camFly(d){
@@ -2427,84 +2684,46 @@ function create3DScene(container){
     camTargetWant.y += d*Math.sin(rotXWant);
     camTargetWant.z += d*Math.cos(rotYWant)*Math.cos(rotXWant);
   }
-  /* Единый зум для обоих режимов: k>1 — отъезд, k<1 — подъезд. Возвращает true, если реально
-     изменилась дистанция, — колесу это нужно, чтобы не тянуть цель к курсору там, где подъезда
-     уже нет.
-     ОБРАТИМОСТЬ — главное требование к этой функции, и обе прошлые версии его нарушали. Первая
-     на упоре ЛЮБОГО из пределов уводила цель вдоль взгляда. Вторая вела «долг пролёта» (flyDebt)
-     и возвращала его шагами, пропорциональными camDistWant, — а тот на упоре заперт на CAM_MIN,
-     то есть шаг возврата был 0,2 единицы при уносе на десятки: «область приближается, но выйти
-     обратно не получается». Хуже того, зум к курсору тянул цель и на упоре, а этот сдвиг в долг
-     не записывался вовсе — он был необратим в принципе.
-     ТРЕТЬЯ ПРАВКА (жалоба «камера дрейфует при зуме»): отъезд больше НЕ стягивает цель к
-     началу координат. Прежний блок «пока цель дальше CAM_HOME, отъезд стягивает её к центру
-     множителем h» двигал ЦЕЛЬ при каждом щелчке колеса — после панорамы или пролёта (цель
-     честно отведена пользователем) картинка начинала сползать в сторону: классический дрейф
-     зума. Теперь цель принадлежит ТОЛЬКО явным жестам пользователя — панораме, двойному клику
-     по детали, клавишам W/S (camFly) и зуму-к-курсору, который двигает цель РОВНО на вектор,
-     компенсирующий изменение дистанции (взгляд держится за точкой под курсором, см. обработчик
-     колеса), то есть не «уводит», а «следует». Сборку в кадре в адаптивном режиме продолжает
-     держать мягкая стена camWall — она мерит цель и подтягивает её к габариту ТОЛЬКО когда цель
-     реально ушла за предел (30 + camDist), а не при каждом отъезде. Обратимость при этом
-     структурная, без бухгалтерии: отъезд ВСЕГДА растит дистанцию, пока не CAM_MAX, — колесо
-     назад работает всегда; пролёт на упоре CAM_MIN (проход сквозь стенку) отменяется обычным
-     отъездом: дистанция растёт, взгляд возвращается к сборке тем же колесом. */
-  const CAM_HOME = 12;
+  // Колесо приближает выбранную деталь. Дальнейший пролёт сквозь неё
+  // разрешён в режиме свободной камеры. Отъезд в режиме облёта плавно
+  // возвращает центр установки, даже если ранее был смещён вид.
   function camZoom(k){
     if(!(k > 0) || !isFinite(k)) return false;
     const before = camDistWant;
     camDistWant = Math.max(CAM_MIN, Math.min(CAM_MAX, camDistWant*k));
-    const moved = camDistWant !== before;
-    if(k < 1){
-      /* На упоре CAM_MIN колесо продолжает вести камеру ВПЕРЁД: так наблюдатель проходит сквозь
-         стенку корпуса внутрь тракта. */
-      if(!moved) camFly(-CAM_MIN*Math.min(6, -Math.log(k)*8));
-      return moved;
+    const moved=camDistWant!==before;
+    if(k<1&&!moved&&!camAdaptive)camFly(-CAM_MIN*Math.min(6,-Math.log(k)*8));
+    if(k>1&&camAdaptive&&!wiringInspector?.active()&&!inspectionSnapshot){
+      const box=window.QXGroundBounds;
+      if(box?.physicalMin&&box.physicalMax){
+        const a=box.physicalMin,b=box.physicalMax;
+        const span=Math.max(1,b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+        const blend=Math.min(1,Math.max(0,(camDistWant/span-.34)*.9)*Math.log(k)*2);
+        if(blend)camTargetWant.lerp(_eye.set((a[0]+b[0])*.5,(a[1]+b[1])*.5,(a[2]+b[2])*.5),blend);
+      }
     }
     return moved;
   }
-  /* Панорама: боковой пролёт камеры (цель и точка стояния едут на один вектор). Один хелпер
-     на мышь и на сенсор — иначе два одинаковых куска кода расходятся при первой же правке
-     масштаба. Шаг ∝ camDistWant (0,0018 юнита на пиксель при дистанции 1): на полном отъезде
-     это 1,6 мм на пиксель, то есть 800 мм за размах мыши в 500 px, а у шва — 2,7 мкм на пиксель,
-     и тот же размах даёт 1,3 мм.
-     Базис считается от ЖЕЛАЕМЫХ углов, а не от нарисованных: пока идёт сглаживание, оси не
-     должны «плыть» под курсором.
-     ЗНАКИ. _panR = _panDir × UP_Y, где _panDir смотрит от цели НАЗАД, к наблюдателю, поэтому
-     _panR направлен по экрану ВЛЕВО, а _panU — вверх. Конвенция «схватил и тащу»: содержимое
-     идёт за курсором, значит цель обязана ехать против него. Курсор вправо (dx>0) — цель
-     влево, то есть +dx по _panR. Курсор вниз (dy>0) — цель вверх, то есть +dy по _panU.
-     У прошлой версии здесь стоял −dx: горизонталь тащила модель ПРОТИВ курсора, вертикаль —
-     за ним, и панорама по диагонали ощущалась сломанной. */
+  // Левая и верхняя оси экрана остаются определены при вертикальном взгляде.
   const _panR = new THREE.Vector3(), _panU = new THREE.Vector3(), _panDir = new THREE.Vector3();
   function camBasis(){   // общий экранный базис: панорама мышью, щипок и ход клавишами
     _panDir.set(Math.sin(rotYWant)*Math.cos(rotXWant), Math.sin(rotXWant), Math.cos(rotYWant)*Math.cos(rotXWant));
-    _panR.crossVectors(_panDir, UP_Y).normalize();
+    _panR.set(-Math.cos(rotYWant),0,Math.sin(rotYWant));
     _panU.crossVectors(_panR, _panDir).normalize();
   }
   function camPan(dx, dy){
     camBasis();
-    const scale = camDistWant*0.0018;
+    const scale = camDistWant*2*Math.tan(camera.fov*Math.PI/360)/Math.max(1,renderer.domElement.clientHeight);
     camTargetWant.addScaledVector(_panR, dx*scale);
     camTargetWant.addScaledVector(_panU, dy*scale);
+    limitPivot();
     camEase = CAM_EASE_DRAG;
   }
-  /* ОБЛЁТ ЦЕЛИ — единственный поворот мышью, и теперь он одинаков в обоих режимах (правка
-     фазы 24, разбор в шапке блока). Цель не двигается: camTarget остаётся там, где его
-     поставил пользователь, а по сфере вокруг неё ходит наблюдатель.
-     Предел наклона ±1,4 рад = ±80,2°, полюс исключён намеренно: при rotX = ±π/2 направление
-     взгляда совпадает с мировой вертикалью, а она же служит UP-осью камеры — lookAt получает
-     вырожденный базис, и кадр срывается в случайный крен.
-     Мягкая стена (camWall) в адаптивном режиме к облёту отношения не имеет: она мерит цель, а
-     облёт цель не двигает. В свободном стена мерит точку стояния, поэтому облёт МОЖЕТ её
-     переступить — на |цель| + camDist. Скачка это не даёт: стена мягкая (снимает долю
-     превышения за кадр) и тянет всю связку целиком, не меняя ни ракурса, ни дистанции, то есть
-     наблюдателя, забравшегося дальше 30 + camDist от сборки, во время вращения плавно
-     подтягивает к ней. Ровно это режим и обещает. */
+  // Облёт не сдвигает выбранный центр. Ограничивать угол у полюсов не нужно.
   function camOrbit(dRotY, dRotX){
     camEase = CAM_EASE_DRAG;
     rotYWant += dRotY;
-    rotXWant = Math.max(-1.4, Math.min(1.4, rotXWant + dRotX));
+    rotXWant+=dRotX;
   }
   /* ПОВОРОТ ГОЛОВЫ: точка стояния фиксирована, цель пересчитывается так, чтобы наблюдатель
      остался ровно на месте. Мыши он больше не принадлежит (см. шапку блока) и живёт на
@@ -2516,7 +2735,7 @@ function create3DScene(container){
     camEase = CAM_EASE_DRAG;
     camEyeWant(_eye);
     rotYWant += dRotY;
-    rotXWant = Math.max(-1.4, Math.min(1.4, rotXWant + dRotX));
+    rotXWant+=dRotX;
     camSetEyeWant(_eye);
   }
   /* СКОЛЬКО РАДИАН НА ПИКСЕЛЬ ОТДАЁТ ПЕРЕТАСКИВАНИЕ. Одно число на оба режима и на сенсор:
@@ -2586,31 +2805,42 @@ function create3DScene(container){
     camApplyCursor();
     prevX=e.clientX; prevY=e.clientY;
   });
-  /* Единая точка сброса всех «зажатых» состояний. Нужна не только для mouseup: кнопку можно
-     отпустить вне окна браузера (тогда mouseup не придёт вовсе), окно теряет фокус по Alt+Tab,
-     вкладка уходит в фон. Без сброса камера остаётся в режиме вращения и после возврата
-     «липнет» к курсору без нажатых кнопок — это и есть «перемещение вообще ломается».
-     camKeys/camKeyFast/camKeyFine объявлены ЗДЕСЬ, рядом с camReleaseAll, а не рядом с
-     обработчиком клавиатуры: сброс «зажатого» обязан гасить мышь и клавиши ОДНИМ вызовом
-     (Alt+Tab уводит фокус в момент, когда зажаты и кнопка, и W), значит владелец этих
-     переменных — именно он. TDZ тут не при чём: animate() запускается в самом конце сборки
-     сцены, ниже всех объявлений камеры. */
-  const camKeys = new Set();
-  let camKeyFast = false, camKeyFine = false;
-  function camReleaseAll(){
-    isDragging=false; isPanning=false;
-    camKeys.clear(); camKeyFast=false; camKeyFine=false;
-    camApplyCursor();   // все режимы сняты, значит курсор снова обычный
+  // Отпускание мыши не должно останавливать зажатую W. При потере
+  // фокуса сбрасываем и жест, и остаточную скорость движения.
+  const camKeys=new Set();
+  let camKeyFast=false,camKeyFine=false,mousePointer=null;
+  function releaseDrag(){
+    isDragging=isPanning=false;
+    const id=mousePointer;
+    mousePointer=null;
+    if(id!==null&&renderer.domElement.hasPointerCapture?.(id)){
+      try{renderer.domElement.releasePointerCapture(id);}catch{}
+    }
+    camApplyCursor();
   }
-  listen(window, "mouseup", camReleaseAll);
+  function camReleaseAll(){
+    releaseDrag();
+    camKeys.clear();camKeyFast=camKeyFine=false;
+    wF=wR=wU=wY=wX=0;touchMode=null;pinchPrevDist=0;
+  }
+  listen(renderer.domElement,"pointerdown",e=>{
+    if(e.pointerType==="touch"||e.isPrimary===false)return;
+    mousePointer=e.pointerId;
+    try{renderer.domElement.setPointerCapture?.(e.pointerId);}catch{}
+  });
+  for(const event of ["pointercancel","lostpointercapture"]){
+    listen(renderer.domElement,event,e=>{if(e.pointerId===mousePointer)releaseDrag();});
+  }
+  listen(window,"mouseup",releaseDrag);
   listen(window, "blur", camReleaseAll);
+  listen(window,"pagehide",camReleaseAll);
   listen(document, "visibilitychange", ()=>{ if(document.hidden) camReleaseAll(); });
   listen(window, "mousemove", e=>{
     /* Страховка от «залипшего» перетаскивания: если ни одна кнопка не нажата, а режим ещё
        активен, значит mouseup потерялся (отпустили над другим окном, системный диалог,
        контекстное меню ОС). e.buttons — это битовая маска реально зажатых кнопок, она
        достоверна в любом браузере, поддерживающем pointer-события. */
-    if(e.buttons === 0 && (isDragging || isPanning)) camReleaseAll();
+    if(e.buttons === 0 && (isDragging || isPanning)) releaseDrag();
     const dx = e.clientX-prevX, dy = e.clientY-prevY;
     /* Alt — точная наводка, тот же модификатор, что у колеса и у хода клавишами: 0,34 от обычной
        скорости, то есть на месте одного пикселя мыши остаётся треть. Без него у поворота нет
@@ -2688,6 +2918,7 @@ function create3DScene(container){
   listen(renderer.domElement, "dblclick", e=>{
     const p = pickPoint(e.clientX, e.clientY);
     if(p){ camTargetWant.copy(p); camEase = CAM_EASE_JUMP; flashPivot(); }
+    else if(!wiringInspector?.active())recenter();
   });
 
   // Direct loading clicks are supported by the B and C inlet modules only.
@@ -2874,7 +3105,7 @@ function create3DScene(container){
      не считаются видимыми — деталь под панелью пользователь не видит, выноске там не место */
   function uiRects(){
     const ui = [], hr = tipHost.getBoundingClientRect();
-    for(const el of toolHost.querySelectorAll(".viz3d-toolbar, .viz3d-readout, .hint-pill, .viz3d-ctrl-toggle, .viz3d-bgmenu.open")){ if(el.offsetParent === null) continue; const r = el.getBoundingClientRect(); if(r.width > 0 && r.height > 0) ui.push({x: r.left - hr.left, y: r.top - hr.top, w: r.width, h: r.height}); }
+    for(const el of toolHost.querySelectorAll(".viz3d-toolbar, .viz3d-readout, .hint-pill, .qx-scene-strip, .viz3d-ctrl-toggle, .viz3d-bgmenu.open")){ if(el.offsetParent === null) continue; const r = el.getBoundingClientRect(); if(r.width > 0 && r.height > 0) ui.push({x: r.left - hr.left, y: r.top - hr.top, w: r.width, h: r.height}); }
     return ui;
   }
   function idMat(id, side){
@@ -3548,29 +3779,19 @@ function create3DScene(container){
     touchMode=null; pinchPrevDist=0;
   }
   listen(renderer.domElement, "touchend", touchEnd);
-  listen(renderer.domElement, "touchcancel", touchEnd);
+  listen(renderer.domElement, "touchcancel", camReleaseAll);
 
   /* Виды: углы задаются жёстко, а цель возвращается в начало координат — сборка построена
      вокруг него, поэтому кнопка вида остаётся гарантированным способом вернуться к модели,
      если камера улетела в сторону. В адаптивном режиме подобранный двойным кликом центр
      вращения сохраняется (как «Установить ЦВ» в Компас-3D) — но только пока он на сборке. */
   function setView(ry, rx){
-    /* Кратчайший путь по кругу. rotYWant накапливается без ограничений (полный оборот мышью
-       добавляет 2π), поэтому «вид спереди» из положения 6,5 рад означал бы разворот почти на
-       полный круг обратно. Подгоняем целевой угол к текущему с точностью до 2π. */
-    rotYWant = ry + Math.PI*2*Math.round((rotY - ry)/(Math.PI*2));
-    rotXWant = rx;
-    /* 1.41: ВИД ПО ГАБАРИТУ СБОРКИ. До 1.41 вид возвращал цель в начало координат и дистанцию 15 (дом — 12):
-       установка с модулями B/C и насосами стала больше метра, и камера оказывалась внутри конструкции. Теперь
-       цель — центр габарита видимой сборки (в адаптивном режиме — выбранный центр вращения, если он на сборке),
-       дистанция — наименьшая, при которой все восемь углов габарита в кадре и перед камерой (поле 6 %). */
-    viewFit(rotYWant, rx, camAdaptive);
-    /* Смена вида доезжает за ~130 мс: глаз успевает связать «было» и «стало» и не теряет ориентацию. */
-    camEase = CAM_EASE_JUMP;
+    camReleaseAll();
+    rotYWant=nearest(ry,rotY);rotXWant=nearest(rx,rotX);
+    viewFit(rotYWant,rotXWant,false);
+    camEase=CAM_EASE_JUMP;
   }
-  /* Габарит видимой сборки: меши с цепочкой видимых предков, без меток (visualOnly) и экземпляров (их габарит
-     у геометрии один на все копии). pts — углы габаритов отдельных мешей: по ним дистанция подбирается точнее,
-     чем по углам общего ящика (у ящика всей установки углы висят в пустоте). filter — отбор мешей (модуль B/C). */
+  // Вписываем видимые тела по проекциям углов их мировых габаритов.
   function scenePoints(filter){
     const box = new THREE.Box3(), b = new THREE.Box3(), pts = [];
     if(!assemblyGroup) return {box, pts};
@@ -3590,7 +3811,7 @@ function create3DScene(container){
      камерой (глубина точки от камеры положительна). */
   function fitDistance(pts, target, ry, rx, detail=false){
     const e = new THREE.Vector3(Math.sin(ry)*Math.cos(rx), Math.sin(rx), Math.cos(ry)*Math.cos(rx)).normalize();
-    const r = new THREE.Vector3().crossVectors(UP_Y, e); if(r.lengthSq() < 1e-9) r.set(1, 0, 0); r.normalize();
+    const r = new THREE.Vector3(Math.cos(ry),0,-Math.sin(ry));
     const u = new THREE.Vector3().crossVectors(e, r).normalize(), v = new THREE.Vector3();
     const tv = Math.tan(camera.fov*Math.PI/360), th = tv*Math.max(0.2, camera.aspect || 1);
     // Границы холста при осмотре могут частично занимать кнопки.
@@ -3648,8 +3869,7 @@ function create3DScene(container){
 
   /* ---------- НАЧАЛЬНЫЙ ВИД ----------
      Изометрия по габариту всей видимой сборки — при первом открытии 3D-страницы, когда сохранённого положения камеры
-     для режима ещё нет. 1.42: отдельный вид «Дом» (клавиши H и Home) убран по замечанию пользователя — достаточно видов
-     «Спереди», «Сбоку» и «Изо», которые так же вписывают всю сборку. */
+     для режима ещё нет. Вписывание с сохранением углов доступно по Home. */
   function fitInitialView(){
     const [ry,rx]=isoAngles();
     rotYWant = ry + Math.PI*2*Math.round((rotY - ry)/(Math.PI*2));
@@ -3672,7 +3892,9 @@ function create3DScene(container){
   function camStoreWrite(mode, st){ try{ const all = camStoreRead(); all[mode] = st; localStorage.setItem(CAM_STORE, JSON.stringify(all)); }catch(e){} }
   function camRestore(mode, snap){
     const st = camStoreRead()[mode];
-    if(!st || !isFinite(st.rotY) || !isFinite(st.rotX) || !isFinite(st.dist) || !Array.isArray(st.target) || st.target.length !== 3 || !st.target.every(isFinite)) return false;
+    if(!st || ![st.rotY,st.rotX,st.dist].every(Number.isFinite) || !Array.isArray(st.target) ||
+       st.target.length!==3||!st.target.every(Number.isFinite)||Math.max(...st.target.map(Math.abs))>900||
+       st.dist<CAM_MIN||Math.abs(st.rotX)>1e6||Math.abs(st.rotY)>1e6)return false;
     window._qx3d.setCamera({rotY: st.rotY, rotX: st.rotX, dist: Math.min(CAM_MAX, st.dist), target: st.target, snap: !!snap});
     camLastSig = JSON.stringify(camState());
     return true;
@@ -3687,6 +3909,57 @@ function create3DScene(container){
   }
   window._qx3d.restoreCamera = (mode, snap)=> camRestore(mode, snap);
   window._qx3d.cameraState = ()=> camState();
+  function recenter(){
+    camReleaseAll();pivotFadeT=0;pivotMat.opacity=0;
+    if(wiringInspector?.active())wiringInspector.restore();
+    window._qx3d.fitView({rotY,rotX,snap:true});
+    dirty=true;
+  }
+  // Чистый кадр в родном разрешении профиля. Забираем буфер синхронно
+  // с отрисовкой, без постоянного preserveDrawingBuffer и копии в base64.
+  const saveButton=document.getElementById("qxSnapshot");
+  let shotPending=false;
+  function releaseShot(){
+    shotPending=false;
+    saveButton?.removeAttribute("aria-busy");
+  }
+  function shotError(){
+    releaseShot();
+    showToast(window.I18N?.lang==="en"?"Could not save the 3D view":"Не удалось сохранить 3D-вид","error");
+  }
+  if(saveButton){
+    releaseShot();
+    listen(saveButton,"click",()=>{
+      if(ctxState.lost){shotError();return;}
+      if(saveButton.hasAttribute("aria-busy"))return;
+      saveButton.setAttribute("aria-busy","true");
+      shotPending=true;dirty=true;
+    });
+  }
+  function saveFrame(){
+    shotPending=false;
+    const canvas=renderer.domElement;
+    const file="QUADREX-QMS-"+(window.QXInlets?.mode||"A")+"-"+canvas.width+"x"+canvas.height+".png";
+    try{
+      canvas.toBlob(blob=>{
+        if(!disposed)releaseShot();
+        if(!blob){if(!disposed)shotError();return;}
+        const url=URL.createObjectURL(blob);
+        const a=document.createElement("a");
+        a.href=url;a.download=file;
+        document.body.append(a);
+        try{a.click();}
+        finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+      },"image/png");
+    }catch{shotError();}
+  }
+  const fitButton=document.getElementById("qxRecenter");
+  if(fitButton)listen(fitButton,"click",recenter);
+  listen(window,"keydown",e=>{
+    if(e.key!=="Home"||e.defaultPrevented||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||
+        typingTarget(e.target)||camUiBusy()||container.clientWidth===0||wiringInspector?.active())return;
+    e.preventDefault();recenter();
+  });
   /* вписать сборку в кадр для ракурса (тесты, смена модуля без сохранённого вида) */
   window._qx3d.fitView = function(o){
     o = o || {};
@@ -3722,7 +3995,9 @@ function create3DScene(container){
     /* onclick-свойство, а не addEventListener: кнопка живёт вне канваса и переживает
        пересоздание сцены (reinit3D при смене качества) — обработчики иначе копятся. */
     camModeBtn.onclick = ()=>{
+      camReleaseAll();
       camAdaptive = !camAdaptive;
+      if(camAdaptive)limitPivot();
       if(window.SettingsStore) window.SettingsStore.set("navAdaptive", camAdaptive);
       camModeBtn.classList.toggle("active", camAdaptive);
       camModeBtn.setAttribute("aria-pressed", String(camAdaptive));
@@ -3813,7 +4088,7 @@ function create3DScene(container){
     /* Диалог мог открыться, когда клавиша уже была зажата: keydown его проверил, а нажатие
        осталось в camKeys. Гасим здесь — движение при этом не обрывается рывком, а затухает
        той же экспонентой, что при обычном отпускании. */
-    if(camKeys.size && camUiBusy()) camKeys.clear();
+    if(camKeys.size && (camUiBusy()||typingTarget(document.activeElement))) camReleaseAll();
     let dF=0, dR=0, dU=0, dY=0, dX=0;
     if(camKeys.size){
       if(camKeys.has("KeyW")) dF += 1;
@@ -3854,6 +4129,7 @@ function create3DScene(container){
       if(wF) camFly(-wF*v);                                   // camFly(+d) уводит назад, поэтому минус
       if(wR) camTargetWant.addScaledVector(_panR, -wR*v);     // _panR смотрит по экрану ВЛЕВО
       if(wU) camTargetWant.y += wU*v;
+      limitPivot();
     }
     /* Постоянную сглаживания ход задаёт только пока клавиша ЗАЖАТА, а на затухающем хвосте
        возвращает как было: пользователь мог отпустить W и сразу нажать кнопку вида, а та просит
@@ -3873,19 +4149,24 @@ function create3DScene(container){
     return performance.now() < (window.__qxRunUntil || 0);
   }
   window._qx3d.operating = ()=>({on: qxOperating(), spin: opSpin});
+  const previousEye=new THREE.Vector3(),previousLook=new THREE.Vector3();
   function animate(){
     if(disposed)return;
     raf=requestAnimationFrame(animate);
     const dt=clock.getDelta();
-    if(ctxState.lost || document.hidden || container.clientWidth===0 || container.clientHeight===0)return;
+    if(rebuilding || ctxState.lost || document.hidden || container.clientWidth===0 || container.clientHeight===0){
+      if(isDragging||isPanning||touchMode||camKeys.size||wF||wR||wU||wY||wX)camReleaseAll();
+      if(!ctxState.lost&&graphics?.status().moving)graphics.restore();
+      return;
+    }
     const moving=rotY!==rotYWant || rotX!==rotXWant || camDist!==camDistWant ||
-      !camTarget.equals(camTargetWant) || camKeys.size || pivotFadeT>0;
+      !camTarget.equals(camTargetWant) || camKeys.size || wF || wR || wU || wY || wX || pivotFadeT>0;
     const playing=(animPlaying && (flightShown||quadConfig.visTraj)) ||
       (!window.QXInlets?.paused && (qxOperating() || opSpin>0));
     // Не гоняем всю инженерную геометрию на каждом кадре в покое.
     // Отложенное сохранение камеры работает и после остановки движения.
     const now=performance.now();
-    if(!dirty && !hoverPending && !moving && !playing && !explodeActive() && now-lastPaint<1000){
+    if(!dirty && !hoverPending && !moving && !playing && !explodeActive() && !graphics?.needsFrame(now) && now-lastPaint<1000){
       camSaveTick();return;
     }
     lastPaint=now;dirty=false;
@@ -3912,10 +4193,9 @@ function create3DScene(container){
        что меньше пикселя (кадр 746 мм на ~700 px даёт больше миллиметра на пиксель), вблизи
        0,15 — 0,8 мкм. */
     camWalk(dt);   // ход клавишами — тоже пишет только «желаемое» состояние, до догона
-    /* Мягкая стена вокруг сборки — тоже до догона: нарисованное состояние обязано ехать к уже
-       исправленному, иначе кадр успел бы показать заступ. Доля возврата берётся с постоянной
-       CAM_EASE_JUMP (0,13 с): у стены нет причин быть быстрее самого быстрого перелёта. */
-    camWall(1 - Math.exp(-Math.min(0.1, dt)/CAM_EASE_JUMP));
+    // Не накапливаем много оборотов при долгом непрерывном вращении.
+    if(Math.abs(rotX)>turn){const n=turn*Math.trunc(rotX/turn);rotX-=n;rotXWant-=n;}
+    if(Math.abs(rotY)>turn){const n=turn*Math.trunc(rotY/turn);rotY-=n;rotYWant-=n;}
     const ease = 1 - Math.exp(-Math.min(0.1, dt)/camEase);
     if(rotY !== rotYWant || rotX !== rotXWant){
       if(Math.abs(rotYWant - rotY) < 2e-4 && Math.abs(rotXWant - rotX) < 2e-4){
@@ -3954,10 +4234,7 @@ function create3DScene(container){
     /* Подписи чертёжных размеров следуют за камерой того же кадра */
     updateDimLabels();
 
-    camera.position.x = camTarget.x + camDist*Math.sin(rotY)*Math.cos(rotX);
-    camera.position.z = camTarget.z + camDist*Math.cos(rotY)*Math.cos(rotX);
-    camera.position.y = camTarget.y + camDist*Math.sin(rotX);
-    camera.lookAt(camTarget);
+    aimCamera();
     camera.updateMatrixWorld();
     updateLabels(Math.min(0.1, dt));   /* выноски деталей разнесённой сборки (1.43) */
     /* Плоскость ближнего отсечения следует за дистанцией до цели. Постоянные 0,1 (=1 мм)
@@ -4013,6 +4290,12 @@ function create3DScene(container){
       const end=flightShown?meter.steps():traj.points.length-1;
       paintFlight(Math.floor(animT*end));
     }
+    const travelled=frameCount>0&&(!camera.position.equals(previousEye)||!camTarget.equals(previousLook));
+    if(shotPending)graphics?.restore();
+    else graphics?.tick(now,travelled);
+    // После одиночной смены ракурса нужен полный кадр даже в ручном режиме.
+    if(travelled||moving)dirty=true;
+    previousEye.copy(camera.position);previousLook.copy(camTarget);
     frameCount++;
     serviceLight.visible=!!wiringInspector?.active();
     if(serviceLight.visible){
@@ -4023,11 +4306,29 @@ function create3DScene(container){
       serviceLight.target.position.copy(camTarget);
       serviceLight.target.updateMatrixWorld();
     }
-    if(hall && scene3dBgId!=="basic")hall.paint(renderer,camera,scene,explodeState?.t||0,!!inspectionSnapshot);
-    else renderer.render(scene,camera);
+    if(!drawing || opSpin>0 || qxOperating() || explodeActive() || wiringInspector?.active() || inspectionSnapshot)
+      renderer.shadowMap.needsUpdate=true;
+    const walking=!shotPending&&(!!moving||travelled);
+    const catcher=hall?.catcher.material;
+    try{
+      drawing?.begin(camera,walking);
+      if(contact){
+        contact.begin(camera,shotPending || (!walking && !graphics?.status().moving && !playing && !explodeActive()));
+        if(catcher)catcher.depthWrite=contact.active();
+      }
+      if(hall && scene3dBgId!=="basic")hall.paint(renderer,camera,scene,explodeState?.t||0,!!inspectionSnapshot);
+      else renderer.render(scene,camera);
+    }finally{
+      drawing?.end();
+      if(contact){
+        if(catcher)catcher.depthWrite=false;
+        contact.end();
+      }
+    }
+    if(shotPending)saveFrame();
   }
   function onResize(){
-    if(disposed) return;
+    if(disposed||rebuilding) return;
     const w = container.clientWidth, h = container.clientHeight;
     if(w===0||h===0) return;
     // При изменении пропорций снова вписываем только общий вид. Сохраняем приближение детали.
@@ -4043,7 +4344,8 @@ function create3DScene(container){
     camera.aspect = w/h; camera.updateProjectionMatrix();
     if(wiringInspector?.active())wiringInspector.resize();
     else if(overview)viewFit(rotYWant,rotXWant,false);
-    renderer.setSize(w,h);
+    if(graphics)graphics.resize(w,h);
+    else renderer.setSize(w,h);
     dirty=true;
   }
   listen(window, "resize", onResize);
@@ -4061,7 +4363,7 @@ function create3DScene(container){
     scene3dBgId=item.id;
     if(item.id!=="basic" && window.QXHangar && !hall){
       try{
-        hall=window.QXHangar(THREE,perf.perfMode);
+        hall=window.QXHangar(THREE,perf.perfMode,profile);
         hall.fit(assemblyGroup,window.QXGroundBounds);
         scene.add(hall.catcher);
       }catch(error){
@@ -4073,7 +4375,9 @@ function create3DScene(container){
     }
     const enabled=!!hall && scene3dBgId!=="basic";
     const night=enabled && scene3dBgId==="night";
-    if(enabled) hall.setNight(night);
+    shopLight.value=enabled?(night ? .67 : 1):.37;
+    if(enabled)hall.setNight(night);
+    bindEnvironment(enabled?hall.reflection(renderer):null);
     if(hall) hall.catcher.visible=enabled && renderer.shadowMap.enabled;
     groundGrid.visible=!enabled;
     scene.background=enabled ? null : new THREE.Color(basicBgColor);
@@ -4182,10 +4486,14 @@ function create3DScene(container){
     paintGround();
   }
   /* 1.42: плотность пикселей меняется на лету — WebGL-контекст пересоздавать не нужно */
-  function setPixelRatio(v){ renderer.setPixelRatio(v); onResize(); }
+  function setPixelRatio(v){if(!graphics)renderer.setPixelRatio(v);onResize();dirty=true;}
   function dispose(){
     if(disposed)return;
     disposed=true;
+    releaseShot();
+    contact?.dispose();
+    drawing?.dispose();drawing=null;
+    if(!wiringInspector?.active() && !inspectionSnapshot)camStoreWrite(window.QXInlets?.mode||"A",camState());
     cancelAnimationFrame(raf);
     ro?.disconnect();
     for(const remove of unbind)remove();
@@ -4206,13 +4514,13 @@ function create3DScene(container){
     if(window.QXInlets)window.QXInlets.scene=null;
     window._qx3d=null;
     for(const key of ["_qxInletAnim","_qxInletFurnace","__qxInletUpdate","__qxPlayInlet","_qxBackingPump","_qxCabinetFan","_qxTmpRotor"])window[key]=null;
-    const resources=new Set([studioEnvMap,metalNoiseTex,castGrain,moldedGrain,idTarget,dl.shadow.map,...idMats.values()]);
+    const resources=new Set([studio,metalNoiseTex,castGrain,moldedGrain,idTarget,dl.shadow.map,...idMats.values()]);
     scene.traverse(o=>{
       resources.add(o.geometry);
       for(const m of Array.isArray(o.material)?o.material:[o.material]){
         if(!m)continue;
         resources.add(m);
-        for(const v of Object.values(m))if(v?.isTexture)resources.add(v);
+        for(const v of Object.values(m))if(v?.isTexture&&v!==studioEnvMap)resources.add(v);
       }
     });
     for(const r of resources)r?.dispose?.();
@@ -4221,7 +4529,7 @@ function create3DScene(container){
     if(!ctxState.lost)renderer.forceContextLoss();
     renderer.domElement.remove();
   }
-  return {onResize, setShadowsEnabled, setBackground, setSceneBg, setAccent, setPixelRatio,dispose};
+  return {onResize, setShadowsEnabled, setBackground, setSceneBg, setAccent, setPixelRatio,selectProfile:graphics?.select,dispose};
 }
 
 /* маркер конца файла — о его отсутствии сообщает полосой src/boot/error-guard.js */

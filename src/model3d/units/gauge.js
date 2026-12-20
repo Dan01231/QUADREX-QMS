@@ -14,8 +14,8 @@ QXUnits.register('gauge', function(K){
      резом по обечайке и швом, фланец DN 40 CF Ø69,85 × 12,7, медная прокладка Ø48,3/37,1, шесть
      болтов M6 на окружности Ø58,7 с шайбами и гайками, головка PKR 251: шейка измерительной камеры
      Ø40, корпус с магнитом Ø63,5, крышка электроники, разъём Hirschmann GO 6 и угловая розетка
-     GO 6 WF, из которой кабель уходит вбок к разъёму «ВАКУУММЕТР» на тыле блока. Внешний контур
-     головки упрощён, внутренности не показаны. Отверстие в обечайке — сверлёное (saddle), Ø35. */
+     GO 6 WF, из которой кабель уходит вбок к разъёму «ВАКУУММЕТР» на тыле блока. Внутренние соединения
+     головки и разъёма собраны в internals/gauge.js. Отверстие в обечайке — сверлёное (saddle), Ø35. */
   currentPart = "gauge";
   const gA = gDir.clone().normalize(), gU = new THREE.Vector3(0,0,1), gV = new THREE.Vector3().crossVectors(gA, gU).normalize();
   const gQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), gA);
@@ -70,7 +70,7 @@ QXUnits.register('gauge', function(K){
   { const body = gLathe([[2.974, gMag0], [3.05, gMag0], [3.175, gMag0 + 0.12], [3.175, gMag1 - 0.12], [3.05, gMag1], [2.974, gMag1], [2.974, gMag0]], metalMat(0xc5ccd3, {roughness:0.36, metalness:0.7}), 96); body.userData.feature = 'gaugePKR251Body'; }
   gLathe([[2.9, gMag1 + 0.002], [3.19, gMag1 + 0.002], [3.19, gMag1 + 0.17], [2.9, gMag1 + 0.17], [2.9, gMag1 + 0.002]], metalMat(0x15181c, {roughness:0.8, metalness:0.05})).userData.feature = 'gaugeHousingSeam';
   const gEl0 = gMag1 + 0.172, gElR = s=> 3.175 - (3.175 - 2.88)*(s - gEl0)/(gEnd - 0.58 - gEl0);     /* образующая блока электроники */
-  gLathe([[2.973, gEl0], [3.175, gEl0], [2.88, gEnd - 0.58], [2.80, gEnd - 0.23], [2.55, gEnd], [1.02, gEnd], [1.02, gEnd-.155], [2.43,gEnd-.155], [2.68,gEnd-.42], [2.973,gEl0]], new THREE.MeshStandardMaterial({color:0xd6d9dc, roughness:0.72, metalness:0.05}), 96).userData.feature = 'gaugeElectronicsCap';
+  gLathe([[2.973, gEl0], [3.175, gEl0], [2.88, gEnd - 0.58], [2.80, gEnd - 0.23], [2.55, gEnd], [2.365,gEnd],[2.365,gEnd-.155],[2.43,gEnd-.155], [2.68,gEnd-.42], [2.973,gEl0]], new THREE.MeshStandardMaterial({color:0xd6d9dc, roughness:0.72, metalness:0.05}), 96).userData.feature = 'gaugeElectronicsCap';
   /* угол вокруг оси головки, при котором наклейка смотрит вверх (ось головки горизонтальна) */
   const gSpinUp = (()=>{ let best = 0, by = -2; for(let k=0;k<360;k++){ const a = k*Math.PI/180, y = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)).applyQuaternion(gQuat).y; if(y > by){ by = y; best = a; } } return best; })();
   const gWrapAt = (m, s, spin)=>{ m.quaternion.copy(gQuat).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), spin)); m.position.copy(gAt(s + GL)); assemblyGroup.add(m); return m; };
@@ -88,14 +88,45 @@ QXUnits.register('gauge', function(K){
         P.text(c, 'Compact', 0, W*0.04, W*0.105, {align:'center', italic:true, color:ink, maxW:L}); P.text(c, 'Combination', 0, W*0.17, W*0.105, {align:'center', italic:true, color:ink, maxW:L});
         P.text(c, 'Gauge', 0, W*0.30, W*0.105, {align:'center', italic:true, color:ink, maxW:L}); c.restore(); },
         {feature:'gaugeTypeLabel', px:640, rTop: gElR(s1) + 0.005, roughness:0.72}), (s0 + s1)/2, gSpinUp + 1.25); }
-    { const rear = P.sticker('qx143-pkrRear', 4.6, 4.6, (c, W, H)=>{ c.fillStyle = '#d6d9dc'; c.fillRect(0, 0, W, H); c.strokeStyle = '#8a9096'; c.lineWidth = W*0.006; c.beginPath(); c.arc(W/2, H/2, W*0.485, 0, 2*Math.PI); c.stroke();
-        P.text(c, 'Typ  PKR 251', W/2, H*0.13, H*0.062, {align:'center', bold:true}); P.text(c, 'No  PT R26 002', W/2, H*0.205, H*0.052, {align:'center'});
-        P.text(c, 'F-No  44000000', W/2, H*0.86, H*0.05, {align:'center'}); P.text(c, '15 … 30 V DC    2 W', W/2, H*0.925, H*0.05, {align:'center'});
-        for(const [x, t] of [[0.13, 'HV'], [0.87, 'ATM']]){ c.fillStyle = '#2b3036'; c.beginPath(); c.arc(W*x, H*0.5, W*0.035, 0, 2*Math.PI); c.fill(); c.strokeStyle = '#d6d9dc'; c.lineWidth = W*0.008; c.beginPath(); c.moveTo(W*(x - 0.025), H*0.5); c.lineTo(W*(x + 0.025), H*0.5); c.stroke(); P.text(c, '<' + t + '>', W*x, H*0.60, H*0.045, {align:'center'}); } },
-        {feature:'gaugeRatingLabel', px:512, roughness:0.72, round:true});
-      rear.quaternion.copy(gPq); rear.position.copy(gAt(gEnd + GL + 0.004)); assemblyGroup.add(rear); }
-    { const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 16), new THREE.MeshStandardMaterial({color:0x35c26a, emissive:0x0e6b34, emissiveIntensity:0.7, roughness:0.4}));
-      lamp.quaternion.copy(gQuat); lamp.position.copy(gAt(gEnd + GL + 0.032)).addScaledVector(gU, 1.75); lamp.userData.feature = 'gaugeStatusLamp'; assemblyGroup.add(lamp); }
+    // Вид со стороны GO 6. Конфигурация для осмотра по BG 5155 BEN.
+    // Шлицы открыты. Размещение деталей и световод реконструированы.
+    const lampX=-1.702,lampY=.88;
+    const ports=[{x:0,y:0,r:1.02},{x:lampX,y:lampY,r:.124}];
+    for(const x of [-1.702,1.702])ports.push({x,y:0,r:.175});
+    const face=(part,z,f)=>{
+      part.quaternion.copy(gPq);part.position.copy(gAt(gEnd+GL+z));
+      part.userData.feature=f;assemblyGroup.add(part);return part;
+    };
+    const matte=new THREE.MeshStandardMaterial({color:0x899298,metalness:.34,roughness:.51});
+    face(holedPlate(2.364,ports,.122,matte,48),-.155,'gaugeCapInsert');
+    face(annulusPlate(1.02,1.145,.039,matte,64),-.033,'gaugeGO6Shoulder');
+    const mask=new THREE.Shape();
+    mask.absarc(0,0,2.30,0,Math.PI*2,false);
+    for(const {x,y,r} of ports){
+      const cut=new THREE.Path();
+      cut.absarc(x,y,r===1.02?1.17:r+.009,0,Math.PI*2,true);
+      mask.holes.push(cut);
+    }
+    const material=P.labelMaterial('pkr251-plate',4.6,4.6,(c,W,H)=>{
+      const ink='#161d24';
+      c.fillStyle='#d7dde1';c.fillRect(0,0,W,H);
+      const rule=(x,y,r,w)=>{
+        c.beginPath();c.strokeStyle='#535c62';c.lineWidth=W*w;
+        c.arc(W*(.5+x/4.6),H*(.5-y/4.6),W*r/4.6,0,Math.PI*2);c.stroke();
+      };
+      rule(0,0,2.234,.005);rule(lampX,lampY,.165,.006);
+      P.text(c,'PKR 251',W*.5,H*.12,H*.058,{align:'center',bold:true,color:ink});
+      P.text(c,'PT R26 002',W*.5,H*.173,H*.039,{align:'center',color:ink});
+      for(const [x,label] of [[-1.702,'HV'],[1.702,'ATM']]){
+        rule(x,0,.206,.007);
+        P.text(c,label,W*(.5+x/4.6),H*.607,H*.044,{align:'center',bold:true,color:ink});
+      }
+      P.text(c,'15–30 V',W*.148,H*.67,H*.033,{align:'center',color:ink});
+      P.text(c,'DC',W*.155,H*.713,H*.033,{align:'center',color:ink});
+      P.text(c,'2 W',W*.852,H*.67,H*.039,{align:'center',bold:true,color:ink});
+    },{px:768,roughness:.57,metalness:.18});
+    const rear=face(new THREE.Mesh(P.faceGeometry(mask,4.6,4.6,.036,36),material),-.032,'gaugeRatingLabel');
+    rear.userData.label=true;
   }
   // разъём GO 6 на торце блока электроники и угловая розетка GO 6 WF (ещё 20 мм по чертежу): кабель выходит вбок — вправо-вниз, к блоку
   const gC = new THREE.Vector3(gA.y, -gA.x, 0).normalize();            // ⊥ оси головки, к блоку

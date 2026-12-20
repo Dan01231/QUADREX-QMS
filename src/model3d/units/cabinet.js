@@ -6,7 +6,7 @@
    auxY, auxZ, bendRoute, connCenters, panelFaceX, qxCtrlDispMat, qxThermalGlands — QXUnits.run вливает это в K для
    следующих узлов (трассы и разъёмы тыльной панели — для ВЧ-ввода и вакуумметра, табло терморегулятора и вводы PG7 —
    для узла ввода A). */
-QXUnits.register('cabinet', function(K){
+QXUnits.register('cabinet', function*(K){
   const {annulusPlate, assemblyGroup, boltMat, cabBaseY, cabFloorY, chamberR, connLen, connR, electricalX,
     electricalZ, genD, genH, genPos, genW, hexNut, hR, metalMat, nutMat, shieldGap, thermalH} = K;
   let qxCtrlDispMat = null, qxThermalGlands = null;   // табло терморегулятора и вводы PG7 — для узла ввода A
@@ -51,7 +51,7 @@ QXUnits.register('cabinet', function(K){
   const cHole=(r,cx,cy)=>{const p=new THREE.Path();p.absarc(cx,cy,r,0,Math.PI*2,true);return p;};
   // выдавливание: 'x' — контур (z, y), тело x ∈ [from, from+len]; 'y' — контур (x, z); 'z' — контур (x, y)
   const cExtr=(shape,a,from,len,mat,cs)=>{const g=new THREE.ExtrudeGeometry(shape,{depth:len,bevelEnabled:false,curveSegments:cs||8});if(a==='x'){g.rotateY(-Math.PI/2);g.translate(from+len,0,0);}else if(a==='y'){g.rotateX(Math.PI/2);g.translate(0,from+len,0);}else g.translate(0,0,from);const m=new THREE.Mesh(g,mat);m.castShadow=true;assemblyGroup.add(m);return m;};
-  const cCanvas=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');if(g&&g.fillRect)draw(g,w,h);const t=new THREE.CanvasTexture(c);t.anisotropy=8;return t;};
+  const cCanvas=window.QXPurchased.printed;
   /* Оцифровка трасс: ломаная, у которой каждый угол заменён квадратичным скруглением
      (касательные на концах скругления совпадают с прямыми), шаг один по всей длине. */
   const bendRoute = (corners, backs, step)=>{
@@ -123,6 +123,7 @@ QXUnits.register('cabinet', function(K){
   glandZ.forEach(z=>rpShape.holes.push(cHole(.62,z,glandY)));
   // Стойки ДУ и шпилька корпуса проходят через эту же панель. Координаты
   // отверстий, резьбовых вставок и внутренних заделок берутся из одного набора.
+  yield 17.3;
   const rear=QXConnections.cabinetPorts(rpF,rpI,cY0);
   rpShape.holes.push(cRRPath(1.7,.58,.045,rear.comZ,rear.comY));
   for(const p of [rear.earth,...rear.posts])rpShape.holes.push(cHole(rear.bore,p.z,p.y));
@@ -172,6 +173,7 @@ QXUnits.register('cabinet', function(K){
     connections:{rfOutputs:4,vacuumSignal:1,temperatureCables:3,acInputs:1,acOutputs:1,remote:1}};
 
   // ---- 3) тыльная панель: ВЧ-выходы, вакуумметр, D-sub, вводы PG7, C14, заземление ----
+  yield 17.6;
   currentPart="generator";
   const panelFaceX = rpF;                             // наружная плоскость тыльной панели
   const connCenters = [];
@@ -203,6 +205,7 @@ QXUnits.register('cabinet', function(K){
   const auxEndX = panelFaceX - auxLen;
   // кабельные вводы PG7 (термопара, нагрев ±): корпус-шестигранник, купольная гайка, уплотнитель, контргайка
   currentPart="inletController";
+    yield 17.9;
     const thermalGlands=QXConnections.thermalEntry(assemblyGroup,{panelFaceX,rpI,glandY,glandZ,black:cBlack,rubber:cRubber});
   qxThermalGlands=thermalGlands;
   // ввод сети C14 со встроенным держателем предохранителя
@@ -212,6 +215,7 @@ QXUnits.register('cabinet', function(K){
   QXConnections.cabinetEarth(assemblyGroup,rear);
 
   // ---- 4) лицевая панель: генератор (верх) и терморегулятор (низ) ----
+  yield 18.2;
   /* 1.32: органы управления — серийные исполнения, а не цветные бруски:
        · кнопки и сигнальная лампа — 22-мм операторы (монтажное отверстие 22,3 мм,
          IEC 60947-5-1), металлическая серия: хромированное кольцо Ø29,6 мм высотой 4 мм,
@@ -340,6 +344,7 @@ QXUnits.register('cabinet', function(K){
       cBox(1.8,2.6,2.0,fpI-.9,sy,sz,cBlack,'cabinetMainSwitchBlock').userData.electricalBay='rf';
     });
   }
+  yield 18.5;
   currentPart="inletController";
   { const fx=fpF,cz=-3.0,cy=cY0+5.47;               // щитовой терморегулятор 96 × 48 мм
     mount('temperatureController',slot(9.10,4.40,0,cz,cy),()=>{
@@ -452,6 +457,7 @@ QXUnits.register('cabinet', function(K){
   fp.userData.portHoles=fpShape.holes.length;
   fp.userData.portKeys=frontKeys;
   labelPanel(fp,frontPrint,1);
+  yield 18.8;
   currentPart="inletController";
 
   // ---- 5) термоотсек: терморегулятор, БП 24 В, SSR, DIN-рейка, фильтр, розетка насоса ----
@@ -496,6 +502,7 @@ QXUnits.register('cabinet', function(K){
     { const bx0=46.6,bx1=53.1,bz0=-7.8,bz1=.2,sb=yB+.6,by=sb+.08;
       tb(cBox(bx1-bx0,.16,bz1-bz0,(bx0+bx1)/2,by,(bz0+bz1)/2,new THREE.MeshStandardMaterial({color:0x1f5a3c,roughness:.65,metalness:.08}),'interlockBoard'));
       for(const x of[bx0+.4,bx1-.4])for(const z of[bz0+.4,bz1-.4]){const st=cCyl(.12,.12,sb-yB,'y',x,(sb+yB)/2,z,boltMat,12);st.userData.feature='thermalBoardStandoff';cCyl(.2,.2,.07,'y',x,by+.115,z,cSteel,10);}
+      yield 19.1;
       for(const z of[-6.2,-3.4])QXConnections.interlockRelay(assemblyGroup,by+.08,z);
       tb(cBox(.9,.85,4.2,52.4,by+.08+.425,-3.0,new THREE.MeshStandardMaterial({color:0x2c7a3f,roughness:.6})));
       for(let k=0;k<6;k++)cCyl(.12,.12,.08,'y',52.4,by+.08+.89,-4.75+k*.7,cSteel,10,'interlockClampHead');
@@ -531,6 +538,7 @@ QXUnits.register('cabinet', function(K){
   }
 
   // ---- 6) ВЧ-отсек: плата генератора на стойках ----
+  yield 19.4;
   currentPart="generator";
   { const rb=(o)=>{o.userData.electricalBay='rf';return o;};
     const pcbY=cYr+.45,pcbT=.16,pTop=pcbY+pcbT/2;
@@ -585,6 +593,7 @@ QXUnits.register('cabinet', function(K){
   }
 
   // Силовые шнуры. Оболочка и три отдельные жилы идут через обе разгрузочные втулки.
+  yield 19.7;
   currentPart='mainsCable';
   QXConnections.cords(assemblyGroup,{cZ1,cabFloorY,acZ,acY,panelFaceX,chamberR,hR,
     bendRoute,cRR,cRRPath,cHole,cBlack,cSteel,metalMat});

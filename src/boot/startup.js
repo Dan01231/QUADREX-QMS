@@ -1,26 +1,14 @@
 document.getElementById("resetSettingsBtn").addEventListener("click", ()=>{
   SettingsStore.reset();
-  /* 1.43: сброс возвращает и автоопределение (perfAuto по умолчанию включён) — на слабом устройстве сразу облегчённый режим,
-     как при запуске программы; раньше сцена до перезагрузки страницы пересоздавалась с тенями и сглаживанием (найдено испытанием интерфейса) */
-  if(SettingsStore.get().perfAuto && detectWeakDevice().weak) SettingsStore.setMany({perfMode:true, shadows:false, aa:false});
+  QXGraphics.apply("auto");
   syncSettingsUI();
   reinit3D();
   showToast("Настройки сброшены к значениям по умолчанию");
 });
 
 (function initSettingsOnLoad(){
-  const info = detectWeakDevice();
-  const s = SettingsStore.get();
-  if(s.perfAuto && info.weak && !s.perfMode){
-    SettingsStore.setMany({perfMode:true, shadows:false, aa:false});
-  }
+  QXGraphics.apply(QXGraphics.choice(SettingsStore.get()),false);
   syncSettingsUI();
-  const badge = document.getElementById("deviceStatusBadge");
-  if(badge){
-    badge.textContent = info.weak ? "рекомендуется облегчённый режим" :
-      info.cores===null && info.mem===null ? "недостаточно данных" : "стандартная детализация";
-    badge.classList.toggle("idle", !info.weak);
-  }
 })();
 
 /* ======================================================================

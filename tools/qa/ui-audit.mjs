@@ -32,18 +32,18 @@ try{
   /* падение вкладки (так в 1.43 нашлась утечка памяти при пересборке сцены) — отказ с местом, а не зависание */
   let crashed = false; p.on('crash', () => { crashed = true; errors.push({where, error: 'renderer crashed (вкладка браузера упала)'}); });
   const clickAt = (x, y) => { if(crashed) throw new Error('renderer crashed before ' + where); return Promise.race([p.mouse.click(x, y), new Promise((_, rej) => setTimeout(() => rej(new Error('click timeout 120 s: ' + where)), 120000))]); };
-  const BASE = {theme: 'light', perfMode: true, perfAuto: false, shadows: false, aa: false, eduMode: true, autosaveSession: false, a11y: false, navAdaptive: false, pixelRatio: 'auto'};
+  const BASE = {theme: 'light', quality: 'low', perfMode: true, perfAuto: false, shadows: false, aa: false, eduMode: true, autosaveSession: false, a11y: false, navAdaptive: false, pixelRatio: 'auto'};
   await p.addInitScript(B => { if(!sessionStorage.getItem('qxui')){ sessionStorage.setItem('qxui', '1'); localStorage.clear();
     localStorage.setItem('quadrex.settings.v1', JSON.stringify(B)); } }, BASE);
   /* исходные настройки испытания (облегчённая 3D): кнопки «Сбросить настройки» и «Восстановить сеанс» их меняют — после вкладки «Настройки» они возвращаются */
-  const baseline = () => p.evaluate(B => { const s = SettingsStore.get(), heavy = ['perfMode', 'aa', 'shadows', 'pixelRatio'].some(k => s[k] !== B[k]); SettingsStore.setMany(B); syncSettingsUI(); if(heavy) reinit3D(); return heavy; }, BASE);
+  const baseline = () => p.evaluate(B => { const s = SettingsStore.get(), heavy = ['quality', 'perfMode', 'aa', 'shadows', 'pixelRatio'].some(k => s[k] !== B[k]); SettingsStore.setMany(B); syncSettingsUI(); if(heavy) reinit3D(); return heavy; }, BASE);
   await p.goto(url); await p.waitForFunction(() => window.__QX_DONE && document.querySelector('.tab-btn'));
   await p.waitForTimeout(1500);
   const frames = n => p.evaluate(n => new Promise(r => { let k = 0; const f = () => { if(++k >= n) r(); else requestAnimationFrame(f); }; requestAnimationFrame(f); setTimeout(r, 4000); }), n);
   /* свёрнутые разделы (<details>) раскрываются: их кнопки и поля — тоже элементы интерфейса */
   const openDetails = id => p.evaluate(id => { for(const d of document.querySelectorAll('#' + id + ' details')) d.open = true; }, id);
   const openPage = async id => { await p.evaluate(id => { const b = document.querySelector('.tab-btn[data-page="' + id + '"]'); if(b && !document.getElementById(id).classList.contains('active')) b.click(); }, id);
-    if(id === 'page-3d'){ await p.waitForFunction(() => window._qx3d && window._qx3d.getAssembly, null, {timeout: 600000}); await p.waitForTimeout(1200); } else await p.waitForTimeout(250); await openDetails(id); };
+    if(id === 'page-3d'){ await p.waitForFunction(() => !qxScenePending && window._qx3d && window._qx3d.getAssembly, null, {timeout: 600000}); await p.waitForTimeout(1200); } else await p.waitForTimeout(250); await openDetails(id); };
   const selMode = async mode => { await p.evaluate(mode => { currentKey = mode === 'D' ? 'fe_ionization' : mode === 'C' ? 'fe_ce_redox' : mode === 'B' ? 'benzoic_desorption' : 'n2_ionization'; document.getElementById('reactionSet').value = currentKey; buildSidebarForSystem(currentKey); QXInlets.select(mode); QXInlets.sync(); }, mode); await p.waitForTimeout(2500); };
   /* закрыть всё, что открылось, и вернуть страницу в рабочее состояние */
   const cleanup = async pageId => p.evaluate(async pageId => {
@@ -108,6 +108,7 @@ try{
       if(!tg){ rec.result = 'gone'; R.clicks.push(rec); continue; }
       rec.proxy = tg.proxy;
       if(tg.ok){ await clickAt(tg.x, tg.y); rec.result = 'ok'; } else { rec.result = 'blocked'; rec.note = 'перекрыт элементом ' + tg.hit; }
+      if(pageId==='page-3d')await p.evaluate(()=>window.__qxSceneReady);
       await p.waitForTimeout(b.id === 'runBtn' || b.id === 'runSwarmBtn' ? 2500 : 220); await frames(2);
       rec.mutations = await p.evaluate(() => { const n = window.__qxMut; if(window.__qxObs) window.__qxObs.disconnect(); return n; });
       rec.download = downloads > d0; rec.chooser = choosers > c0;
@@ -178,6 +179,12 @@ try{
       const slow = pageId === 'page-3d' || s.id === 'reactionSet' || s.id === 'p_lang';
       for(const v of s.options.slice(0, 16).concat([s.value])){
         await p.evaluate(({key, v}) => { const e = document.querySelector('[data-qxs="' + key + '"]'); if(!e) return; e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); if(e.id === 'p_lang') window.__qxUiLang = v; }, {key: s.key, v});
+        if(['inletModuleSelect','reactionSet','sample3d'].includes(s.id))await p.evaluate(()=>window.__qxSceneReady);
+        if(s.id==='qualityPreset3d'){
+          await p.evaluate(()=>window.__qxSceneReady);
+          await p.waitForFunction(level=>window._qx3d?.qualityState?.()?.mode===level&&
+            window._qx3d?.environmentState?.()?.frames>0&&!qxScenePending,v,{timeout:180000});
+        }
         await p.waitForTimeout(slow ? 900 : 150); const lk = await leaks(); if(lk.length) rec.leaks.push({v, lk});
       }
       await p.evaluate(() => { window.__qxUiLang = 'ru'; }); await cleanup(pageId);

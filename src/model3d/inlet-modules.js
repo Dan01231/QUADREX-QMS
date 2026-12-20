@@ -4,21 +4,25 @@
 window.QXInlets={mode:'A',head:'ESI',cycle:null,scene:null,
   // Доступ к форме нужен и при незаконченной правке. Проверка значений
   // относится к расчёту и пуску, а не к возможности открыть модуль.
-  select(mode){
+  select(mode,interactive=false){
     if(!['A','B','C','D'].includes(mode))return false;
     if(this.mode===mode){this.sync();return true;}
     this.stop();
     window.QXInletSession?.finish();
     this.mode=mode;
-    window._qx3d?.rebuildInlet();
+    this.sceneRevision=(this.sceneRevision||0)+1;
+    const ready=window._qx3d?.rebuildInlet(interactive);
     document.activeElement?.blur();
     this.sync();
-    this.scene?.updateCaption();
-    if(!window._qx3d?.restoreCamera?.(mode,true)){
+    const focus=()=>{
+      if(this.mode!==mode)return;
+      this.scene?.updateCaption();
+      if(window._qx3d?.restoreCamera?.(mode,true))return;
       if(mode==='D'&&this.scene?.focusCell)this.scene.focusCell();
       else if(mode!=='A'&&window._qx3d?.fitModule)window._qx3d.fitModule(mode,mode==='C'?2.2:.95,.32);
       else window._qx3d?.setCamera({rotY:.95,rotX:.32,dist:35,target:[-3,0,-32],snap:true});
-    }
+    };
+    if(ready)ready.then(focus);else focus();
     return true;
   },
   inspectionPaused:false,manualPause:false,
@@ -133,6 +137,19 @@ window.QXInlets={mode:'A',head:'ESI',cycle:null,scene:null,
   exportDatasheets(){return window.QXDatasheets.download(this.mode);},   /* 1.41: файл даташитов агрегатов (src/io/datasheets.js) вместо TSV-описи сцены */
 };
 function QXBuildInlets(ctx){
+  const steps=qxInletSteps(ctx);
+  let item;
+  do{item=steps.next();}while(!item.done);
+  return item.value;
+}
+function* qxInletSteps(ctx){
+  // Программа пробы управляет нагревом, выдержкой и паузой всех ветвей.
+  // Общая точка подключения для начальной и повторной сборки, включая D.
+  const api=yield* qxInletHardware(ctx);
+  if(window.QXSampleUI)window.QXSampleUI.bindScene(ctx,api);
+  return api;
+}
+function* qxInletHardware(ctx){
   const {THREE:T,root,info,annulusPlate,holedPlate,perforatedShell,thickShell,hipace80,hipaceBracket,boltStack,sourceZ,detectorZ,capiZ,sourceRepZ,sourceApertureR,railY,floorY,aObjects,capOutZ,sourceRepBackZ}=ctx,M=.1,mode=QXInlets.mode;
   const metal=new T.MeshStandardMaterial({color:0x9ba7b1,metalness:.8,roughness:.35,side:T.DoubleSide}),dark=new T.MeshStandardMaterial({color:0x333f4c,metalness:.65,roughness:.5,side:T.DoubleSide}),ceramic=new T.MeshStandardMaterial({color:0xe0d5ba,roughness:.72}),copper=new T.MeshStandardMaterial({color:0xc08a4a,metalness:.7,roughness:.4,side:T.DoubleSide}),clear=new T.MeshStandardMaterial({color:0xa1d9e0,transparent:true,opacity:.3,roughness:.2,side:T.DoubleSide,depthWrite:false});
   const nodes=[],inventory=[],catalog={},rotors=[];
@@ -223,6 +240,7 @@ function QXBuildInlets(ctx){
     for(let i=0;i<seg;i++)for(let j=0;j<sides;j++){for(const [r,sign]of[[outer,1],[inner,-1]]){const a=point(i,j,r),b=point(i,j+1,r),c=point(i+1,j,r),d=point(i+1,j+1,r);if(sign>0){tri(a,b,c,sign);tri(b,d,c,sign);}else{tri(a,c,b,sign);tri(b,c,d,sign);}}}
     for(const i of[0,seg])for(let j=0;j<sides;j++){const a=point(i,j,outer),b=point(i,j+1,outer),c=point(i,j,inner),d=point(i,j+1,inner),n=frames[i].t.clone().multiplyScalar(i===0?-1:1);if(i===0){tri(a,c,b,1,n);tri(b,c,d,1,n);}else{tri(a,b,c,1,n);tri(b,d,c,1,n);}}
     const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setAttribute('normal',new T.Float32BufferAttribute(norms,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo._path=frames.map(f=>f.p);geo._tubeR=outer;
+    geo._qxSweep={rows:seg+1,facets:sides,inner:true,pipe:true,radius:outer};
     const m=add(new T.Mesh(geo,mat),id);m.userData.hollowBox=true;m.userData.wallRole='closedPipe';m.userData.bore={outer,inner,segments:seg,sides};m.userData.bendRadiiMm=bendRadii.map(r=>10*r);m.userData.centerline=frames.map(f=>[f.p.x,f.p.y,f.p.z]);return curve;}
   /* 1.34: ПРИВАРНОЙ ПАТРУБОК С СЕДЛОВЫМ РЕЗОМ.
      Раньше патрубки к камерам были прямыми трубами с плоским торцом в одной точке оси: у трубы
@@ -292,6 +310,7 @@ function QXBuildInlets(ctx){
 
     cfFlange(-41.798,flange,2.0,true);cfGasket(-41.8);   /* 1.37: стык с приводом — фланец шлюза с резьбой M6 */
     cfFlange(-34.448,flange,1.75,false,Math.PI/6);cfGasket(-33.176);cfStuds(-34.448,1,Math.PI/6);   /* стык с затвором (1.38: фланец 12,7 мм, плоскость стыка −33,176); 1.42: шпильки M6 в резьбу переднего торца затвора и низкие гайки — см. cfStuds */
+    yield 39;
     const loadId=def('bLoadPort','Загрузочная крышка B','QX-B-LOAD: боковой канал ID12 mm; открытие только при изоляции шлюза.');saddleStub(loadId,metal,{ang:0,z0:-37.8,R:2.54,ri:.6,ro:.85,sEnd:3.0,bead:.05,feature:'loadPortStub'});
     const gateId=def('bGate','Изолирующий затвор B','VAT 01032-CE21: NC, DN40 CF-F (резьба M6 на обоих торцах), 5–7 bar, индикатор положения. Наружный контур — по габаритному чертежу VAT 316619: 35 мм между фланцами, диск корпуса Ø76,5 мм, привод 70 × 70 мм, 265,5 мм от оси прохода до верха. Механизм внутри показан функционально.','Каталожный выбор','https://www.vatgroup.com/series/mini-uhv-gate-valve/01032-CE21');
     /* 1.37: КОРПУС ЗАТВОРА. Торцевые плиты 80 × 140 × 10 мм несут фланцы CF-F (резьба M6 под винты ответных фланцев),
@@ -344,6 +363,7 @@ function QXBuildInlets(ctx){
     const rod=add(new T.Mesh(new T.LatheGeometry(rodProfile.map(([r,z])=>new T.Vector2(r,z)),64),metal),rodId,[0,0,zRod]);
     rod.rotation.x=Math.PI/2;rod.userData.feature='probeRod';probe.push(rodTh,rod);
     { const ins=ring(.102,.17,.36,0,0,zR1-.60,rodId,ceramic);ins.userData.feature='probeRodInsulator';probe.push(ins); }
+    yield 42;
     const cup=def('bCup','Кювета прямого зонда','QX-B-CUP: платина, OD4 / ID3.4 ×6 mm, дно0.3 mm; Al₂O₃-держатель. Для десорбируемых/испаряемых веществ, не любых твёрдых тел.');
     loader=QXBuildBLoader({T,add,ring,cyl,holedPlate,homeZ,loadId,cup,metal,dark,probe,ease});
     /* 1.36: ПЕЧЬ ЗОНДА — ЗА ПЛИТОЙ РЕПЕЛЛЕРА. До 1.36 кольцевая печь Ø12 × 6,5 мм стояла перед репеллером, в самой
@@ -444,6 +464,7 @@ QXConnections.stepper(stepGroup,motorRotor,pump,m=>{m.userData.inletModule=mode;
     { const pts=[];for(let i=0;i<=72;i++){const a=i/72*Math.PI*4;pts.push(new T.Vector3(.302*Math.cos(a),yS+.302*Math.sin(a),-72.58+.26*i/72));}
       const groove=add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts),144,.022,8,false),motorDark),pump);spin.push(groove); }
     for(const z of[-72.72,-72.18])spin.push(cyl(.05,.2,.3,yS,z,pump,metal,'x'));
+    yield 38;
     /* ходовой винт M4×1: сердечник и непрерывная нитка от муфты до опоры в держателе шприца */
     const scZ0=-72.3,scZ1=-69.42;
     spin.push(cyl(.165,scZ1-scZ0,0,yS,(scZ0+scZ1)/2,pump,metal,'z'));
@@ -486,6 +507,7 @@ QXConnections.stepper(stepGroup,motorRotor,pump,m=>{m.userData.inletModule=mode;
     const tip=cyl(.112,.35,0,0,-66.475,pump,ptfe,'z');tip.userData.feature='syringePlungerTip';mv.push(tip);
     mv.push(cyl(.08,4.53,0,0,-68.885,pump,chrome,'z'));
     /* PEEK-переходник Luer → линия эмиттера (зона клика запуска цикла) и втулка сквозь фланец камеры */
+    yield 40;
     const union=ring(.035,.30,.30,0,0,-62.60,pump,peek);union.userData.inletTrigger=true;union.userData.feature='syringeUnion';
     const unionNut=add(new T.Mesh(boredGeo(hexOutline(.56),.19,.11),peek),pump,[0,0,-62.70]);unionNut.rotation.x=Math.PI/2;unionNut.userData.inletTrigger=true;unionNut.userData.feature='syringeUnionNut';   /* 1.35: канал Ø2,2 мм насквозь */
     ring(.026,.08,.30,0,0,-62.30,pump,peek);
@@ -642,6 +664,7 @@ QXConnections.stepper(stepGroup,motorRotor,pump,m=>{m.userData.inletModule=mode;
       saddleStub('cEmitter',metal,{ang:Math.PI-.7,z0:-61.7,R:.3,ri:.082,ro:.104,sEnd:.45,bead:.008,feature:'emitterN2Inlet'});
     }
     const hv=def('cHighVoltage','Источник высокого напряжения C','Spellman MPS5P10/24: +5 kV, 10 W, модуль 70 × 130 × 30 mm; сценарий +3.5 kV. Корпус QX-C-HV 130 × 170 × 51 mm: модуль, плата ограничения тока и разрядный резистор, заземлённый экран.','Каталожный выбор','https://www.spellmanhv.com/Products/MPS');
+    yield 44;
     /* 1.43: КОРПУС QX-C-HV ПОД МОДУЛЬ В КАТАЛОЖНОМ РАЗМЕРЕ. Модуль Spellman MPS5P10/24 — 70 × 130 × 30 мм (QXPurchased.mps); до 1.43 его изображал брусок
        23 × 37 × 7,5 мм в корпусе 60 × 70 × 18 мм, куда настоящий модуль не помещается. Теперь корпус 130 × 170 × 51 мм из листа 1,2 мм на четырёх ножках:
        модуль на дне, рядом плата защиты (ограничительные резисторы, разрядный резистор), кабельный ввод в крышке, высоковольтный провод к эмиттеру. */
@@ -657,6 +680,7 @@ QXConnections.stepper(stepGroup,motorRotor,pump,m=>{m.userData.inletModule=mode;
     for(const a of[0,2*Math.PI/3,4*Math.PI/3])ring(.055,.09,8.85,1.1*Math.cos(a),1.1*Math.sin(a),-37.925,optics,ceramic);
     flowCurve=new T.CatmullRomCurve3([new T.Vector3(0,0,-63.15),new T.Vector3(0,0,-57.5),new T.Vector3(0,0,-47),new T.Vector3(0,0,-38),new T.Vector3(0,0,-29),new T.Vector3(0,0,sourceZ)],false,'centripetal');
   }
+    yield 46;
   if(mode!=='A'){
     const pumpZ=mode==='B'?-37.8:-32.0,turbo=def('bcTurbo','Дополнительный турбонасос HiPace 80','Pfeiffer HiPace 80 с TC 110, DN 63 CF-F (PM P03 941), N₂ 67 L/s — тот же каталожный узел, что у анализатора; установленная эффективная быстрота B10 / C30 L/s — отдельные сценарные параметры.','Каталожный выбор','https://www.ajvs.com/library/HiPace_80_with_TC110_PT0208BEN_.pdf');
     /* 1.38: ВЕТВЬ ТМН B/C — каталожный насос и честные стыки. До 1.38 здесь стоял упрощённый насос Ø104 мм: фланец
@@ -745,6 +769,7 @@ QXConnections.stepper(stepGroup,motorRotor,pump,m=>{m.userData.inletModule=mode;
     }
     const rough=def('bcRough','Сухой спиральный форвакуумный насос','Edwards nXDS6i: 432 × 282 × 302 мм по таблице 6 руководства A73501880. Ребристый литой корпус на двух седловых лапах, торцевой вентилятор, NW25 на литой бобышке, газобалласт на корпусе спирального блока, рым-проушина; поддон на четырёх резиновых опорах, контроллер на поддоне сбоку. Выхлоп: центр неподвижной спирали → закрытая камера выхлопа под оребрённой крышкой → боковой порт NW25; кожух вентилятора — на стойках над крышкой. В раннем руководстве размеры в таблице 6 и на рисунке 8 расходятся. Для учебной модели приняты размеры из таблицы 6.','Реконструкция по руководствам','https://www.idealvac.com/files/manuals/Edwards-nXDS-Scroll-Vacuum-Pumps_Manual.pdf');
     const nxGrey=new T.MeshStandardMaterial({color:0xc0c4c5,metalness:.51,roughness:.64,side:T.DoubleSide,userData:{finish:"cast"}}),nxBlack=new T.MeshStandardMaterial({color:0x252c32,metalness:.25,roughness:.62,side:T.DoubleSide}),nxSeal=new T.MeshStandardMaterial({color:0x493d33,roughness:.85});
+    yield 49;
     const pumpStart=nodes.length,px=NXX,py=floorY+15,pz=HDRZ+9.5;   /* 1.38: на 10 мм к −x — за блоком TC 110 насоса HiPace 80 (длина насоса 155 мм); 1.41: px = −55 — между блоком TC 110 и поддоном nXDS ≥ 129 мм (насосы читаются отдельными агрегатами), вход nXDS (pz − 9,5) — в плоскости магистрали HDRZ */
     /* 1.35: ВИНТ С ПОТАЙНОЙ ГОЛОВКОЙ И ВНУТРЕННИМ ШЕСТИГРАННИКОМ (ISO 10642, M4). Раньше крепёж крышек был
        полыми кольцами, которые выходили из-под плоскости крышки на 0,2 мм, — снаружи это читалось как концы
@@ -778,6 +803,7 @@ QXConnections.stepper(stepGroup,motorRotor,pump,m=>{m.userData.inletModule=mode;
       for(const zc of[pz-12,pz+4]){const s=new T.Shape();s.moveTo(-6.2,2.29);s.lineTo(6.2,2.29);s.lineTo(6.2,2.8);s.lineTo(4.3,2.8);s.lineTo(4.3,yA);s.absarc(0,15,rs,-Math.PI/2+d,-Math.PI/2-d,true);s.lineTo(-4.3,2.8);s.lineTo(-6.2,2.8);s.lineTo(-6.2,2.29);
         const saddle=add(new T.Mesh(new T.ExtrudeGeometry(s,{depth:2,bevelEnabled:false,curveSegments:48}),nxGrey),rough,[px,floorY,zc-1]);saddle.userData.feature='nxdsSaddleFoot';
         for(const sx of[-5.25,5.25]){const R=.55/Math.sqrt(3),h=add(new T.Mesh(new T.CylinderGeometry(R,R,.25,6),metal),rough,[px+sx,floorY+2.915,zc]);h.userData.feature='nxdsFootBolt';}}}
+    yield 51;
     /* 1.33: КОНТРОЛЛЕР отодвинут от корпуса: внутренняя грань в 86 мм от оси (было 66 мм — коробка
        входила в корпус и рёбра), верх в 65 мм над полом, зазор до рёбер ≥ 5 мм; габарит насоса
        по X (282 мм по поддону) прежний */
@@ -910,6 +936,7 @@ QXConnections.stepper(stepGroup,motorRotor,pump,m=>{m.userData.inletModule=mode;
     }
     stage('chassis','Шасси и контроллер',[0,-5,0]);
     // Side inlet and ballast bosses join a bored casting above the motor.
+    yield 53;
     /* 1.33: прямоугольные плиты на крыше (бобышка 50 × 70 мм и плита порта) заменены литой круглой
        бобышкой с галтелью — она строится вместе с корпусом (раздел «housing» ниже) */
     ring(1.05,1.5,2.2,px,floorY+27.3,pz-9.5,rough,metal,'y');ring(1.05,2,.4,px,floorY+29.8,pz-9.5,rough,metal,'y');ring(1.05,1.5,.3,px,floorY+29.5,pz-9.5,rough,metal,'y');
@@ -988,6 +1015,7 @@ QXConnections.stepper(stepGroup,motorRotor,pump,m=>{m.userData.inletModule=mode;
     cyl(.65,19,px,py,pz+.15,scrollId,metal,'z');const crank=cyl(1.1,.7,px,py,pz+8.6,scrollId,copper,'z');crank.userData.feature='scrollCrankPin';orbitFollow.push(crank);
     // Замкнутая гофрированная стенка вместо набора несвязанных колец.
     const bellowsOuter=Array.from({length:97},(_,i)=>[1.70+.32*(1-Math.cos(i/96*Math.PI*24))/2,6.65+2.65*i/96]);
+    yield 54;
     const bellowsProfile=[...bellowsOuter,...bellowsOuter.slice().reverse().map(([r,z])=>[r-.08,z]),bellowsOuter[0]].map(v=>new T.Vector2(...v));
     const bellows=add(new T.Mesh(new T.LatheGeometry(bellowsProfile,64),metal),scrollId,[px,py,pz]);bellows.rotation.x=Math.PI/2;bellows.userData.feature='hermeticScrollBellows';
     { const pa=bellows.geometry.attributes.position,rest=new Float32Array(pa.count*3);for(let i=0;i<pa.count;i++){rest[3*i]=pa.getX(i);rest[3*i+1]=pa.getY(i);rest[3*i+2]=pa.getZ(i);}bellows.userData.rest=rest;bellows.userData.z0=6.65;bellows.userData.z1=9.3;orbitBellows=bellows; }

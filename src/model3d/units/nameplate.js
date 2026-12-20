@@ -9,22 +9,13 @@
    пользуется); неиспользуемые серийный номер instrumentSerial и hashStr удалены — табличка их не печатала. ---- */
 QXUnits.register('nameplate', function(K){
   const {assemblyGroup, cfg} = K;
-  /* Логическая раскладка — 480×240 (ИСПРАВЛЕНО: в комментарии было «700×240»,
-     что не совпадало с фактическими размерами и сбивало расчёт полей при правках);
-     вся геометрия/шрифты считаются в этих координатах, а фактический холст
-     рендерится с суперсэмплингом ×3.2 (≈1536×768 px) для чёткой текстуры без
-     размытия при близком осмотре в 3D.
-     Раскладка текста — по единой сетке с равными полями pad со всех сторон:
-     заголовок и подзаголовок центрированы, паспортные данные — двумя колонками
-     «параметр слева — значение справа», предупреждение — в нижней плашке.
-     ИСПРАВЛЕНО: поле pad увеличено с 28 до 40, потому что по углам таблички теперь
-     стоят НАСТОЯЩИЕ (объёмные) винты крепления; их проекция на текстуру — круг
-     радиусом ~12 логических единиц с центром в 22 px от края, поэтому вся типографика
-     уложена в прямоугольник 40…440 × 40…200 и головки винтов ничего не закрывают. */
+  // Разметка дана в 480×240, плотность печати определяется профилем.
+  // Подписи относятся к самому фильтру и одинаково верны для вводов A–D.
   const w = 480, h = 240, pad = 40;
   // положение осей крепежа в координатах текстуры — по ним же строятся объёмные винты
   const boltInset = 22;
-  const SS = 3.2;
+  const detail=window.QXGraphics?.profile(window.SettingsStore.get())?.detail??1;
+  const SS=[1.6,3.2,4,5][detail];
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(w*SS); canvas.height = Math.round(h*SS);
   const ctx = canvas.getContext("2d");
@@ -38,12 +29,13 @@ QXUnits.register('nameplate', function(K){
   bgGrad.addColorStop(0.5,"#c3cad2"); bgGrad.addColorStop(0.88,"#ccd3da"); bgGrad.addColorStop(1,"#dde2e7");
   ctx.fillStyle = bgGrad; ctx.fillRect(0,0,w,h);
   ctx.save();
-  ctx.globalAlpha = 0.35;
+  ctx.globalAlpha=.155;
+  const random=mulberry32(148);
   for(let i=0;i<160;i++){
-    const y = Math.random()*h;
-    ctx.strokeStyle = Math.random()>0.5 ? "rgba(255,255,255,.5)" : "rgba(90,100,110,.35)";
+    const y = random()*h;
+    ctx.strokeStyle = random()>0.5 ? "rgba(255,255,255,.5)" : "rgba(90,100,110,.35)";
     ctx.lineWidth = 0.5;
-    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y+((Math.random()-0.5)*1.2)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y+((random()-0.5)*1.2)); ctx.stroke();
   }
   ctx.restore();
 
@@ -71,16 +63,15 @@ QXUnits.register('nameplate', function(K){
 
   ctx.textBaseline = "alphabetic";
 
-  const title = "QUADREX";
+  const title = "QUADREX-QMS";
   engravedText(title,w/2,62,"700 36px Arial","#171d24","center");
   const subtitle = "Квадрупольный масс-спектрометр";
   const px = fitFontSize(ctx,subtitle,maxW,17,500,"Arial");
   engravedText(subtitle,w/2,92,`500 ${px}px Arial`,"#3a4048","center");
-  engravedText("Электронная ионизация",w/2,132,"500 15px Arial","#3a4048","center");
-  window.QXNameplateLayout={width:w,height:h,textRows:[{top:28,bottom:64},{top:74,bottom:96},{top:115,bottom:136}],warning:{top:168,bottom:226},text:[title,subtitle,"Электронная ионизация","Высокое напряжение","Не открывать под вакуумом"]};
-  /* ---- предупреждающий блок: жёлтая подложка-плашка + векторный знак + текст ----
-     Плашка прижата к нижней ленте (зазор 11px), НЕ пересекается со строками
-     спецификации (последняя строка — y=188, плашка начинается на y=191). */
+  const filter="L = "+cfg.rodLength+" мм     •     r₀ = "+cfg.r0.toFixed(1).replace(".",",")+" мм";
+  engravedText(filter,w/2,133,"600 16px Arial","#303942","center");
+  window.QXNameplateLayout={width:w,height:h,textRows:[{top:28,bottom:64},{top:74,bottom:96},{top:115,bottom:136}],warning:{top:168,bottom:226},text:[title,subtitle,filter,"Высокое напряжение","Не открывать под вакуумом"]};
+  // Нижняя плашка оставляет место под винты и защитную ленту.
   const bandH = 58, bandY = 168, bandX = pad, bandW = w - pad*2;
   const bandGrad = ctx.createLinearGradient(0,bandY,0,bandY+bandH);
   bandGrad.addColorStop(0,"#fff3c4"); bandGrad.addColorStop(1,"#ffe08a");
@@ -144,43 +135,53 @@ QXUnits.register('nameplate', function(K){
      равноудалены от стенки, и крепёж — четыре ОДИНАКОВЫХ винта с подкладками одной
      длины (в реальной сборке на табличку идёт один типоразмер крепежа). */
   const plateYc = 0;
-  const plateGeo = new THREE.PlaneGeometry(plateW, plateW*(h/w));
+  const plateH=plateW*h/w,plateT=.024,plateFrontX=plateHR*1.012;
+  const fz=.5-boltInset/w,fy=.5-boltInset/h;
+  const outline=new THREE.Shape(),a=plateW/2,b=plateH/2,c=.069;
+  for(let i=0;i<4;i++){
+    const x=i===0||i===3?a-c:c-a,y=i<2?b-c:c-b;
+    outline.absarc(x,y,c,Math.PI*i/2,Math.PI*(i+1)/2,false);
+  }
+  outline.closePath();
+  const holeR=.044;
+  for(const u of [-1,1])for(const v of [-1,1]){
+    const cut=new THREE.Path();
+    cut.absarc(u*fz*plateW,v*fy*plateH,holeR,0,Math.PI*2,true);
+    outline.holes.push(cut);
+  }
+  const plateGeo=window.QXPurchased.faceGeometry(outline,plateW,plateH,plateT,16);
   const plateMat = new THREE.MeshStandardMaterial({map:tex, roughness:0.42, metalness:0.28});
   const plate = new THREE.Mesh(plateGeo, plateMat);
-  plate.position.set(plateHR*1.012, plateYc, 0);
+  plate.position.set(plateFrontX-plateT,plateYc,0);
+  plate.userData.feature='nameplate';
   plate.rotation.y = Math.PI/2;
   plate.castShadow = false; plate.receiveShadow = true;
   assemblyGroup.add(plate);
-  /* Настоящий крепёж таблички: винт с шестигранной головкой в каждом углу + подкладка
-     (стойка) от обечайки до тыльной стороны — табличка прилегает через подкладки, а не
-     «парит» над цилиндром.
-     ИСПРАВЛЕНО: раньше «лапки» стояли на радиусе 1.0·plateHR при табличке на 1.012, то
-     есть их торцы выглядывали перед пластиной серыми пятаками в произвольных местах
-     (в том числе прямо на плашке предупреждения), а по углам ещё и дублировались
-     нарисованными заклёпками. Теперь позиции крепежа заданы через ту же сетку, что и
-     текстура: центр головки — в boltInset (22 px) от края таблички, то есть внутри
-     гравированной рамки и вне поля текста (pad = 40). */
+  // Головка с наружным шестигранником, сквозной стержень и проставка.
+  // Стержни крепятся к обечайке снаружи, без отверстия в вакуумную полость.
   const padMat = new THREE.MeshStandardMaterial({color:0x8a94a0, metalness:0.65, roughness:0.5});
   // головки винтов строятся здесь локально: hexNut/boltMat объявлены внутри buildAssembly
   // и в этой функции не видны
   const screwMat = new THREE.MeshStandardMaterial({color:0x515c68, metalness:0.8, roughness:0.38});
-  const plateFrontX = plateHR*1.012;                 // лицевая плоскость таблички
-  const plateH = plateW*(h/w);
-  const fz = 0.5 - boltInset/w, fy = 0.5 - boltInset/h;
   const headAF = plateW*0.042;                       // размер головки «под ключ»
   // одна длина подкладки на все четыре угла: точка выхода на обечайку считается по
   // |y| крепёжного отверстия, а он у симметричной таблички одинаков для всех углов
   const boltOffY = fy*plateH;
   const xSeat = Math.sqrt(Math.max(plateHR*plateHR - boltOffY*boltOffY, plateHR*plateHR*0.25));
-  const spacerLen = Math.max(plateFrontX - xSeat, plateHR*0.008);
+  const rearX=plateFrontX-plateT;
+  const spacerLen=rearX-xSeat;
   [[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([sy,sz])=>{
     const by = plateYc + sy*boltOffY;
     const bz = sz*fz*plateW;
-    const spacer = new THREE.Mesh(
-      new THREE.CylinderGeometry(plateW*0.02, plateW*0.02, spacerLen, 12), padMat);
-    spacer.rotation.z = Math.PI/2;
-    spacer.position.set(plateFrontX - spacerLen/2 - 0.003, by, bz);   // 1.32: торец подкладки за пластиной
+    const spacer=new THREE.Mesh(new THREE.LatheGeometry([
+      [holeR,0],[plateW*.02,0],[plateW*.02,spacerLen],[holeR,spacerLen],[holeR,0]
+    ].map(p=>new THREE.Vector2(...p)),24),padMat);
+    spacer.rotation.z=-Math.PI/2;
+    spacer.position.set(xSeat,by,bz);spacer.userData.feature='nameplateSpacer';
     assemblyGroup.add(spacer);
+    const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.043,.043,plateFrontX-xSeat,20),screwMat);
+    shaft.rotation.z=Math.PI/2;shaft.position.set((plateFrontX+xSeat)/2,by,bz);
+    shaft.userData.feature='nameplateStud';assemblyGroup.add(shaft);
     // головка винта: прижимает табличку снаружи, ось — по нормали пластины (+X)
     const headGeo = new THREE.CylinderGeometry(headAF/Math.sqrt(3), headAF/Math.sqrt(3),
       plateW*0.016, 6);
@@ -188,7 +189,7 @@ QXUnits.register('nameplate', function(K){
     const head = new THREE.Mesh(headGeo, screwMat);
     head.rotation.z = Math.PI/2;
     head.position.set(plateFrontX + plateW*0.008, by, bz);
-    assemblyGroup.add(head);
+    head.userData.feature='nameplateFastener';assemblyGroup.add(head);
   });
 
   function fitFontSize(ctx, text, maxWidth, startPx, weight, family){

@@ -753,7 +753,7 @@ export class Box3 {
 
 export class PerspectiveCamera extends Object3D {
   constructor(fov, aspect, near, far){
-    super(); this.fov=fov; this.aspect=aspect; this.near=near; this.far=far;
+    super(); this.up=new Vector3(0,1,0); this.fov=fov; this.aspect=aspect; this.near=near; this.far=far;
   }
   updateProjectionMatrix(){}
 }

@@ -23,6 +23,33 @@ export async function checkSettings(browser,app,check){
       [{},false]
     ].map(([info,expected])=>({info,expected,result:detectWeakDevice(info)})));
     verify('quality selection',deviceCases.every(r=>r.result.weak===r.expected)&&deviceCases[0].result.mem===null,deviceCases);
+    // При одинаковой расчётной плотности 1× смена режима должна завершать
+    // адаптацию даже до отпускания кнопки мыши. От видеодрайвера не зависим.
+    const density=await page.evaluate(()=>{
+      const old=SettingsStore.get().pixelRatio;
+      const gl={MAX_VIEWPORT_DIMS:1,MAX_RENDERBUFFER_SIZE:2,
+        getParameter:k=>k===1?[1024,1024]:1024,getContextAttributes:()=>({antialias:false})};
+      const renderer={domElement:{style:{}},capabilities:{maxTextureSize:1024,getMaxAnisotropy:()=>4},
+        shadowMap:{enabled:false},getContext:()=>gl,
+        setDrawingBufferSize(w,h,s){this.domElement.width=Math.floor(w*s);this.domElement.height=Math.floor(h*s);}};
+      try{
+        SettingsStore.set('pixelRatio','auto');
+        const api=QXGraphics.attach(renderer,{pixelRatio:'auto'},QXGraphics.profile({quality:'auto'}));
+        api.resize(1024,640);
+        for(let k=1;k<=23;k++)api.tick(60*k,true);
+        const during=api.status();
+        SettingsStore.set('pixelRatio',1);
+        api.resize(1024,640);api.tick(2000,false);
+        const after=api.status();
+        return {during:during.width,after:after.width,height:after.height,moving:after.moving,
+          needsFrame:api.needsFrame(2100)};
+      }finally{
+        SettingsStore.set('pixelRatio',old);
+        QXGraphics.showFrame(null);
+      }
+    });
+    verify('restore native resolution after a moving frame',density.during<1024&&
+      density.after===1024&&density.height===640&&!density.moving&&!density.needsFrame,density);
     await page.locator('#reactionSet').selectOption('n2_ionization');
     await page.locator('[data-page=page-settings]').click();
     for(const [id,value] of [['themeLightBtn','light'],['themeDarkBtn','dark']]){
@@ -67,13 +94,39 @@ export async function checkSettings(browser,app,check){
       await mobile.waitForFunction(()=>window.__qxSessionRestored);
       const before=await mobile.evaluate(()=>{
         const wasOn=$('perfModeToggle').checked&&$('perfAutoToggle').checked;
-        $('perfModeToggle').click();
-        return wasOn;
+        $('qualityMedium').click();
+        return wasOn&&SettingsStore.get().quality==='medium';
       });
       await mobile.reload();await mobile.waitForFunction(()=>window.__qxSessionRestored);
       const after=await mobile.evaluate(()=>[SettingsStore.get().perfMode,SettingsStore.get().perfAuto,
         $('perfModeToggle').checked,$('perfAutoToggle').checked]);
-      verify('manual quality persists',before&&after.every(x=>x===false),{before,after});
+      const persisted=await mobile.evaluate(()=>SettingsStore.get().quality==='medium'&&
+        $('qualityMedium').checked&&$('qualityPreset3d').value==='medium');
+      verify('manual quality persists',before&&after.every(x=>x===false)&&persisted,{before,after,persisted});
+      const profiles=await mobile.evaluate(()=>{
+        const read=level=>{
+          const s=SettingsStore.get(),p=QXGraphics.profile(s);
+          const saved=JSON.parse(localStorage.getItem('quadrex.settings.v1'));
+          const control=document.querySelector('.qx-presets input:checked');
+          return p.mode===level && control.value===p.level && saved.quality===level &&
+            $('qualityPreset3d').value===level && $('perfAutoToggle').checked===(level==='auto') &&
+            s.shadows===(p.level!=='low') && s.aa===!['low','ultra'].includes(p.level) &&
+            s.pixelRatio==='auto' && s.perfMode===(p.level==='low');
+        };
+        const result={};
+        for(const radio of document.querySelectorAll('.qx-presets input')){
+          radio.click();
+          const p=QXGraphics.profile(SettingsStore.get());
+          result[radio.value]={sync:read(radio.value),pixels:p.pixels,detail:p.detail,shadow:p.shadow};
+        }
+        const quick=$('qualityPreset3d');
+        quick.value='auto';quick.dispatchEvent(new Event('change',{bubbles:true}));
+        return {result,auto:read('auto')&&SettingsStore.get().perfMode};
+      });
+      verify('3D presets',profiles.auto&&['low','medium','high','ultra'].every((name,i)=>{
+        const p=profiles.result[name];
+        return p?.sync&&p.detail===i&&p.shadow===512*2**i&&p.pixels===[1050000,2073600,3686400,8294400][i];
+      }),profiles);
     }finally{await mobile.close();}
     verify('errors',errors.length===0,errors);
   }finally{

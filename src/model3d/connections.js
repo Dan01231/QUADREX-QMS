@@ -65,6 +65,7 @@ var QXConnections = (function(){
       }
     }
     const g=new THREE.BufferGeometry();
+    g._qxSweep={rows:p.length,facets,inner:!!jacket,pipe:false,radius:r};
     g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
     g.setAttribute('normal',new THREE.Float32BufferAttribute(norm,3));
     if(g.setIndex)g.setIndex(index);

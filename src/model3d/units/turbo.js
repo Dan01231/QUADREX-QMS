@@ -5,7 +5,7 @@
    (размеры, материалы, генераторы деталей buildAssembly). Узел возвращает hoseStartF, kfJoint — QXUnits.run вливает
    это в K для следующих узлов (начало шланга и стык KF — для форвакуумного насоса). */
 QXUnits.register('turbo', function(K){
-  const {annulusPlate, assemblyGroup, boltMat, boltRing, boltStack, buildHiPace80, flangeMat, hexNut, hipaceBracket, holedPlate, hR, metalMat,
+  const {cf16Mount, pumpScrews, annulusPlate, assemblyGroup, boltMat, boltStack, buildHiPace80, flangeMat, hexNut, hipaceBracket, hR, metalMat,
     nutMat, pumpPortLen, pumpPortR} = K;
   currentPart = "turbo";
   /* ===== 1.36: ТУРБОМОЛЕКУЛЯРНЫЙ НАСОС — Pfeiffer HiPace 80 с TC 110, DN 63 CF-F (PM P03 941 — кандидат
@@ -38,10 +38,28 @@ QXUnits.register('turbo', function(K){
   { const xPortFace = -hR - pumpPortLen + hR*0.02 - 0.005, ax = new THREE.Vector3(-1,0,0), qx = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1), ax);
     const along = (m, x0)=>{ m.quaternion.copy(qx); m.position.set(x0, 0, 0); assemblyGroup.add(m); m.userData.part = 'turbo'; return m; };
     along(annulusPlate(0.82, 1.06, 0.075, cuMat, 48), xPortFace + 0.0075).userData.feature = 'gasketCF16';
-    /* 1.42: восемь сквозных отверстий Ø8,4 под болты DN 63 (до 1.42 переходник был сплошным кольцом — стержни болтов шли сквозь металл) */
-    const red = along(holedPlate(5.675, [{x:0, y:0, r:0.80}].concat(Array.from({length: 8}, (_, k)=>({x: 4.605*Math.cos(k*Math.PI/4), y: 4.605*Math.sin(k*Math.PI/4), r: 0.42}))), 1.75, flangeMat, 96), xPortFace - 0.06); red.userData.feature = 'zeroLengthReducerCF63CF16';
+    const cf16=cf16Mount;
+    // Наружный ряд DN 63 проходит насквозь. Ряд DN 16 — глухой со стороны
+    // патрубка. Задняя сторона переходника обращена к вакуумному каналу.
+    const reducer=()=>{
+      const C=window.QXCSG;
+      let body=C.lathe([[.8,0],[5.675,0],[5.675,1.75],[.8,1.75]],112,[0,0,0],'z');
+      for(let i=0;i<8;i++){
+        const x=4.605*Math.cos(i*Math.PI/4),y=4.605*Math.sin(i*Math.PI/4);
+        body=body.subtract(C.cylinder([x,y,-.01],[x,y,1.76],.42,36));
+      }
+      for(let i=0;i<cf16.count;i++){
+        const a=i*2*Math.PI/cf16.count,x=cf16.ringR*Math.sin(a),y=-cf16.ringR*Math.cos(a);
+        body=body.subtract(C.cylinder([x,y,-.01],[x,y,cf16.depth],cf16.shaftR+.003,32));
+      }
+      return body;
+    };
+    const key='dn63-16:blind:'+cf16.depth+':'+cf16.ringR+':'+cf16.count+':'+cf16.shaftR;
+    const red=along(window.QXCSG.mesh(key,reducer,flangeMat),xPortFace-.06);
+    red.userData.feature='zeroLengthReducerCF63CF16';
+    red.userData.threadedSeats={...cf16,through:false};
     along(annulusPlate(3.24, 4.13, 0.075, cuMat, 96), xPortFace - 0.06 - 1.75 + 0.0075).userData.feature = 'gasketCF63';
-    assemblyGroup.add(boltRing(new THREE.Vector3(xPortFace + 0.74 + 0.14, 0, 0), new THREE.Vector3(1,0,0), 1.35, 6, 0.16, 0.28, boltMat));   /* M4: головки на фланце DN 16, резьба в переходнике */
+    assemblyGroup.add(pumpScrews(xPortFace+.74,boltMat));
     /* 1.42: болты M8 стыка DN 63 вставляются со стороны переходника — на патрубке до корпуса для этого нет хода
        (корпус в 16 мм за головками при длине болта 40 мм). Монтажный порядок: переходник DN 63/16 и насос стягиваются
        на верстаке, затем узел ставится на фланец DN 16 патрубка; mountWith сообщает это аудиту монтажного хода. */

@@ -19,10 +19,19 @@ var QXUnits = (function(){
       if(build[name]) throw new Error('QXUnits.register: узел «' + name + '» зарегистрирован дважды');
       build[name] = fn; order.push(name);
     },
-    run(name, K){
+    // Интерактивная загрузка может уступить поток между группами деталей.
+    // Для диагностики и синхронной перестройки остаётся прежний контракт run.
+    run(name,K){
+      const steps=this.steps(name,K);
+      let item;
+      do{item=steps.next();}while(!item.done);
+      return item.value;
+    },
+    *steps(name,K){
       const fn = build[name];
       if(!fn) throw new Error('QXUnits.run: узел «' + name + '» не загружен — нет файла src/model3d/units/' + name + '.js или в нём ошибка');
-      const out = fn(K);
+      const item=fn(K);
+      const out=item && typeof item.next==="function" ? yield* item : item;
       if(out) for(const k of Object.keys(out)){
         if(K[k] != null) throw new Error('QXUnits.run: узел «' + name + '» возвращает «' + k + '», а это имя набора K уже занято');
         K[k] = out[k];

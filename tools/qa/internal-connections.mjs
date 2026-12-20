@@ -321,8 +321,111 @@ try{
           jackets.push(test);
           if(!(wall>0&&adjacent>0))errors.push({...test,reason:'нарушен просвет внутри кабеля'});
         }
+        // Шесть жил под угловой крышкой GO 6 WF обходят втулку винта.
+        // Проверяем просвет до оси на каждом отрезке, включая плавный изгиб.
+        const bush=shapes.find(s=>s.o.userData.feature==='pkrRetainerTube')?.o;
+        const plug=links.filter(o=>o.userData.feature==='pkrPlugWire'),clearance=[];
+        if(!bush||plug.length!==6)errors.push({key:'GO 6 WF',count:plug.length,bush:!!bush});
+        else{
+          const p=bush.geometry.attributes.position;
+          let outer=0;
+          for(let i=0;i<p.count;i++)outer=Math.max(outer,Math.hypot(p.getX(i),p.getZ(i)));
+          const local=new T.Matrix4().copy(bush.matrixWorld).invert();
+          for(const o of plug){
+            const data=o.userData.link;
+            let min=Infinity,prev;
+            for(const row of data.route){
+              const v=new T.Vector3().fromArray(row).applyMatrix4(o.matrixWorld).applyMatrix4(local);
+              if(prev){
+                const x=v.x-prev.x,z=v.z-prev.z;
+                const t=Math.max(0,Math.min(1,-(x*prev.x+z*prev.z)/(x*x+z*z||1)));
+                min=Math.min(min,Math.hypot(prev.x+t*x,prev.z+t*z)-outer-data.radius);
+              }
+              prev=v;
+            }
+            const value={from:data.from,gapMm:+(10*min).toFixed(4)};
+            clearance.push(value);
+            if(!(min>0))errors.push({key:'GO 6 WF',...value});
+          }
+        }
+        // Сверяем посадки по фактическим поверхностям. В исходной модели
+        // шайбы, гайки и стыкуемые фланцы Ø86 пропускали стержень сквозь металл.
+        const joints={bolts:0,plates:0,holes:0,checks:0};
+        const flanges=shapes.map(s=>s.o).filter(o=>/^(housingFlange|bellowsFlange)$/.test(o.userData.feature));
+        joints.plates=flanges.length;
+        const boltProbe=new T.Raycaster(),studPose=new T.Matrix4(),instancePose=new T.Matrix4();
+        const studs=shapes.map(s=>s.o).filter(o=>o.userData.fastener?.role==='shaft');
+        for(const shaft of studs){
+          const {ringR,shaftR}=shaft.userData.fastener;
+          const stack=shaft.parent.children.filter(o=>o.userData.fastener);
+          for(const role of ['nut','washer']){
+            const sleeve=stack.find(o=>o.userData.fastener.role===role);
+            const p=sleeve?.geometry?.attributes.position;
+            let min=Infinity;
+            for(let k=0;k<p?.count;k++)min=Math.min(min,Math.hypot(p.getX(k),p.getZ(k)));
+            if(!p||min<shaftR-1e-5||min>shaftR*1.15)errors.push({key:'Отверстие крепежа',role,min,shaftR});
+          }
+          if(Math.abs(ringR-3.88)>.001)continue;
+          for(let i=0;i<shaft.count;i++){
+            shaft.getMatrixAt(i,instancePose);studPose.multiplyMatrices(shaft.matrixWorld,instancePose);
+            const center=new T.Vector3().setFromMatrixPosition(studPose);
+            const ax=new T.Vector3(0,1,0).transformDirection(studPose);
+            const pair=flanges.filter(f=>Math.abs(f.matrixWorld.elements[14]-center.z)<1.35);
+            if(pair.length!==2||Math.abs(shaftR-.2)>1e-6)errors.push({key:'Стык М4',i,center});
+            joints.bolts++;
+            for(const plate of pair){
+              const probe=(radius,angle)=>{
+                const p=center.clone().addScaledVector(ax,-2);
+                p.x+=radius*Math.cos(angle);p.y+=radius*Math.sin(angle);
+                boltProbe.set(p,ax);boltProbe.far=4;joints.checks++;
+                return boltProbe.intersectObject(plate,false).length>0;
+              };
+              // На оси и по внешнему радиусу стержня материала быть не должно.
+              // Контрольные лучи вне расточки обязаны встретить фланец.
+              let ok=!probe(0,0);
+              for(let j=0;j<8;j++){
+                const a=(j+.15)*Math.PI/4;
+                if(probe(.221,a)||!probe(.229,a))ok=false;
+              }
+              if(ok)joints.holes++;
+              else errors.push({key:'Несоосная расточка Ø4,5',i,plate:plate.userData.feature,center});
+            }
+          }
+        }
+        if(joints.plates!==4||joints.bolts!==16||joints.holes!==32)
+          errors.push({key:'Крепёж двух сильфонов',...joints});
+        const port=shapes.find(s=>s.o.userData.feature==='pumpPortFlangeCF16')?.o;
+        const adapter=shapes.find(s=>s.o.userData.feature==='zeroLengthReducerCF63CF16')?.o;
+        const screws=shapes.find(s=>s.o.userData.feature==='pumpSocketScrews')?.o;
+        const taps=[];
+        if(!port||!adapter||!screws||screws.count!==6)errors.push({key:'Нет комплекта крепежа DN 16'});
+        else{
+          const body=screws.geometry;
+          body.computeBoundingBox();
+          const length=-body.boundingBox.min.y;
+          for(let j=0;j<screws.count;j++){
+            screws.getMatrixAt(j,instancePose);studPose.multiplyMatrices(screws.matrixWorld,instancePose);
+            const at=new T.Vector3().setFromMatrixPosition(studPose);
+            const dir=new T.Vector3(0,-1,0).transformDirection(studPose);
+            const test=(obj,delta=0)=>{
+              const start=at.clone().addScaledVector(dir,-.3);
+              start.y+=delta;
+              boltProbe.set(start,dir);boltProbe.far=4;
+              return (boltProbe.intersectObject(obj,false)[0]?.distance??Infinity)-.3;
+            };
+            const floor=test(adapter),face=test(adapter,.25);
+            const gap=floor-length,hole=floor-face;
+            const ok=!Number.isFinite(test(port)) && !Number.isFinite(test(port,.214)) &&
+              Math.abs(test(port,.24))<.001 && Math.abs(face-.80)<.001 &&
+              Math.abs(hole-.96)<.001 && Math.abs(gap-.16)<.001;
+            const sample={index:j,ok,blindMm:+(hole*10).toFixed(4),endGapMm:+(gap*10).toFixed(4)};
+            taps.push(sample);
+            if(!ok)errors.push({key:'Посадка винта переходника DN 16',...sample,face,floor});
+          }
+        }
+        joints.taps=taps;
         const pairs=verifyTerminals(contacts,errors,head);
-        return {pairs,mates,jackets,rfPaths,insulated,minInsulationMm:+(minInsulation*10).toFixed(6),links:links.length,ends:2*links.length,worstGapMm:Math.max(...contacts.flatMap(o=>[o.from.gapMm,o.to.gapMm])),circuits:Object.fromEntries(Object.entries(refs).map(([k,r])=>[k,r.length])),errors,contacts};
+        return {joints,plugClearance:clearance,pairs,mates,jackets,rfPaths,insulated,minInsulationMm:+(minInsulation*10).toFixed(6),links:links.length,ends:2*links.length,worstGapMm:Math.max(...contacts.flatMap(o=>[o.from.gapMm,o.to.gapMm])),circuits:Object.fromEntries(Object.entries(refs).map(([k,r])=>[k,r.length])),errors,contacts};
       }
       const pose=()=>JSON.stringify(a.cameraState());
       const visible=()=>{const items=[];assembly.traverseVisible(o=>{if(o.isMesh)items.push(o.id);});return items;};

@@ -1,7 +1,7 @@
 /* 1.43. ПОКУПНЫЕ ИЗДЕЛИЯ ПО ЧЕРТЕЖАМ ИЗГОТОВИТЕЛЕЙ: window.QXPurchased
    Наружный контур и присоединительные размеры каждого изделия взяты из габаритного чертежа или каталога изготовителя
    (источник и размеры — в поле dims построителя и в src/io/datasheets.js). Внутренние каналы и механизм — функциональная
-   реконструкция: чертежи изготовителей их не раскрывают. Таблички и наклейки — плоскости с рисунком на холсте:
+   реконструкция: чертежи изготовителей их не раскрывают. Печать на пластинах и криволинейных наклейках:
    обозначение модели простым шрифтом, стрелка потока, знаки предупреждения общего вида; товарные знаки не воспроизводятся.
    Построитель возвращает {group, dims, …}: группа в местных осях изделия (единица сцены = 10 мм), тела — замкнутые
    (QXCSG), стыкуются с зазором 0,02 мм; признаки (userData.feature) задают имена деталей для подсказок и проверок. */
@@ -11,27 +11,61 @@ window.QXPurchased = (function(){
   const hexPts = af => { const R = hexR(af), p = []; for(let k = 0; k < 6; k++){ const a = k*Math.PI/3 + Math.PI/6; p.push([R*Math.cos(a), R*Math.sin(a)]); } return p; };
   const std = (color, o) => new THREE.MeshStandardMaterial(Object.assign({color, metalness: 0.65, roughness: 0.4}, o || {}));
   const feat = (m, name, extra) => { m.userData.feature = name; if(extra) Object.assign(m.userData, extra); m.castShadow = true; return m; };
-  const texCache = new Map();
-  /* рисунок таблички: холст px × px·h/w; в среде проверки без холста материал остаётся одноцветным */
-  function labelMaterial(key, w, h, draw, o){
-    o = o || {};
-    let tex = texCache.get(key);
-    if(tex === undefined){
-      tex = null;
-      if(typeof document !== 'undefined' && document.createElement){
-        const cv = document.createElement('canvas'); cv.width = o.px || 512; cv.height = Math.max(8, Math.round(cv.width*h/w));
-        const g = cv.getContext && cv.getContext('2d');
-        if(g && g.fillRect){ draw(g, cv.width, cv.height); if(THREE.CanvasTexture){ tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4; tex.qxKeep = true; } }   /* qxKeep: текстура из кэша переживает пересборку */
-      }
-      texCache.set(key, tex);
+  const texCache=new Map();
+  let detail=1,anisotropy=4,sideLimit=2048;
+  function printing(profile){
+    const tier=profile.detail,an=profile.anisotropy,max=Math.min(profile.deck||2048,[1024,2048,2048,3072][tier]);
+    if(tier===detail&&an===anisotropy&&max===sideLimit)return;
+    // Один набор этикеток на активную сцену. При смене профиля предыдущий
+    // контекст уже освобождён. Повторные сборки в нём используют те же текстуры.
+    for(const tex of texCache.values())tex?.dispose?.();
+    texCache.clear();
+    detail=tier;anisotropy=an;sideLimit=max;
+  }
+  function printed(w,h,draw){
+    const cv=document.createElement('canvas');
+    // Масштаб меняется целиком. Метрики шрифта, поля, символы и координаты
+    // отверстий на панели остаются привязаны к одному логическому холсту.
+    const k=Math.min([.8,1,1.5,2][detail],sideLimit/Math.max(w,h));
+    cv.width=Math.round(w*k);cv.height=Math.round(h*k);
+    const g=cv.getContext?.('2d');
+    if(!g?.fillRect||!THREE.CanvasTexture)return null;
+    g.scale(cv.width/w,cv.height/h);
+    draw(g,w,h);
+    const tex=new THREE.CanvasTexture(cv);
+    tex.anisotropy=anisotropy;
+    return tex;
+  }
+  function labelMaterial(key,w,h,draw,o={}){
+    const px=o.px||512,py=Math.max(8,Math.round(px*h/w));
+    const id=key+'@'+px+'x'+py;
+    if(!texCache.has(id)){
+      const tex=typeof document!=='undefined'&&document.createElement?printed(px,py,draw):null;
+      if(tex)tex.qxKeep=true;
+      texCache.set(id,tex);
     }
-    return new THREE.MeshStandardMaterial({map: tex || null, color: tex ? 0xffffff : (o.color || 0xe6e8ea), roughness: o.roughness === undefined ? 0.62 : o.roughness, metalness: o.metalness || 0.05});
+    const tex=texCache.get(id);
+    return new THREE.MeshStandardMaterial({map:tex,color:tex?0xffffff:(o.color||0xe6e8ea),
+      roughness:o.roughness??.62,metalness:o.metalness??.05});
+  }
+  // Надпись только на лицевой стороне штампованной пластины. Вырезы под
+  // настоящий крепёж, лампы и разъёмы относятся к геометрии, а не к текстуре.
+  function faceGeometry(shape,w,h,thickness,segments=24){
+    const g=new THREE.ExtrudeGeometry(shape,{depth:thickness,bevelEnabled:false,curveSegments:segments});
+    const p=g.attributes.position,uv=g.attributes.uv,n=g.attributes.normal;
+    if(uv?.setXY&&n?.getZ){
+      for(let i=0;i<p.count;i++){
+        if(n.getZ(i)>.99)uv.setXY(i,.5+p.getX(i)/w,.5+p.getY(i)/h);
+        else uv.setXY(i,.013,.013);
+      }
+    }
+    return g;
   }
   /* плоская наклейка w × h; лицевая сторона — местная +z */
   function sticker(key, w, h, draw, o){ return feat(new THREE.Mesh(o && o.round ? new THREE.CircleGeometry(w/2, 64) : new THREE.PlaneGeometry(w, h), labelMaterial(key, w, h, draw, o)), (o && o.feature) || 'productLabel', {label: true}); }   /* round — круглая наклейка Ø w */
   /* наклейка на цилиндре радиуса r: высота h по оси y, дуга arc (рад) с серединой по направлению +z */
   function wrap(key, r, h, arc, draw, o){
-    const m = new THREE.Mesh(new THREE.CylinderGeometry((o && o.rTop) || r, r, h, Math.max(12, Math.round(arc*18)), 1, true, -arc/2, arc), labelMaterial(key, r*arc, h, draw, o));   /* rTop — наклейка на конусе */
+    const m = new THREE.Mesh(new THREE.CylinderGeometry((o && o.rTop) || r, r, h, Math.max(24,Math.ceil(arc*46)), 1, true, -arc/2, arc), labelMaterial(key, r*arc, h, draw, o));   /* rTop — наклейка на конусе */
     return feat(m, (o && o.feature) || 'productLabel', {label: true});
   }
   /* общие элементы рисунков */
@@ -130,18 +164,46 @@ window.QXPurchased = (function(){
       tubeNut(g, key, s, zN, fit, name + (s > 0 ? 'Inlet' : 'Outlet'));
     }
     /* рукоятка: барабан с нониусом и накатанная головка Ø25,9; верх — 133 мм от основания (A, клапан открыт) */
-    g.add(feat(C.mesh(key+'knob',()=>C.lathe([[.655,7],[.74,7],[.8,7.1],[.8,9.2],
-      [1.295,9.2],[1.295,11.80],[1.215,11.88],[0,11.88],[0,10.434],[.284,10.434],
-      [.284,7.75],[.655,7.75]],48,[0,0,0],'y'),knobMat),name+'Knob',{knurl:true}));
+    // Реконструкция накатки микрометрического барабана. Зубья и риски
+    // вырезаны внутрь Ø25,9. Посадка на шпиндель и ход иглы прежние.
+    const grip=C.mesh(key+'ribbed',()=>C.lathe([
+      [.655,7],[.74,7],[.8,7.1],[.8,7.77],[.777,7.795],[.8,7.82],[.8,9.2],
+      [1.19,9.2],[1.265,9.275],[1.265,9.37],[1.295,9.42],[1.295,11.66],
+      [1.265,11.71],[1.265,11.83],[1.215,11.88],[1.057,11.88],[1.034,11.862],
+      [.998,11.88],[.5,11.88],[.45,11.83],[.45,11.606],[0,11.606],[0,10.434],[.284,10.434],
+      [.284,7.75],[.655,7.75]
+    ],192,[0,0,0],'y',(r,h,i)=>r===1.295&&i%4>=2?r-.036:r),knobMat);
+    g.add(feat(grip,name+'Knob',{knurl:true}));
+    const slotted=C.mesh(key+'drive-slot',()=>C.lathe([[0,11.606],[.447,11.606],[.447,11.844],
+      [.414,11.88],[0,11.88]],48,[0,0,0],'y').subtract(C.box([0,11.875,0],[1.02,.245,.122])),fit);
+    g.add(feat(slotted,name+'DriveSlot'));
     QXConnections.metering(g,name);
     /* шкалы: продольная на гильзе, круговая на барабане; стрелка потока и обозначение на грани корпуса */
-    const scale = wrap(key + 'scale', 0.639, 1.5, 1.5, (c, W, H) => { plate(c, W, H, '#c9ced3'); c.strokeStyle = '#1a1e22'; c.lineWidth = Math.max(1, W/200);
-      for(let i = 0; i <= 15; i++){ const y = H*(0.06 + 0.88*i/15); c.beginPath(); c.moveTo(W*0.5, y); c.lineTo(W*(i % 5 ? 0.66 : 0.78), y); c.stroke(); if(i % 5 === 0) text(c, String(15 - i), W*0.30, y + H*0.03, H*0.085, {align: 'center'}); }
-      c.beginPath(); c.moveTo(W*0.5, H*0.04); c.lineTo(W*0.5, H*0.96); c.stroke(); }, {feature: name + 'ScaleLabel', px: 192, metalness: 0.4});
-    scale.position.set(0, 6.2, 0); scale.rotation.y = Math.PI/2; g.add(scale);
-    const vern = wrap(key + 'vernier', 0.804, 0.55, 2*Math.PI - 0.02, (c, W, H) => { plate(c, W, H, '#aeb5bc'); c.strokeStyle = '#1a1e22'; c.lineWidth = Math.max(1, W/700);
-      for(let i = 0; i < 50; i++){ const x = W*(i + 0.5)/50; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H*(i % 5 ? 0.35 : 0.6)); c.stroke(); if(i % 5 === 0) text(c, String(i/5*5 % 25), x, H*0.95, H*0.32, {align: 'center'}); } }, {feature: name + 'VernierLabel', px: 1024, metalness: 0.5});
-    vern.position.set(0, 7.42, 0); g.add(vern);
+    // Каталог MS-01-23 указывает шесть оборотов и цену деления 0,001″.
+    // Развёртка и число промежуточных рисок условны, это учебная модель.
+    const turns=6,divisions=25;
+    const scale=wrap(key+'scale',.639,1.50,1.50,(c,W,H)=>{
+      plate(c,W,H,'#ccd1d5');
+      c.strokeStyle='#1a1e22';c.lineWidth=W*.009;
+      for(let i=0;i<=turns;i++){
+        const y=H*(.91-.82*i/turns);
+        c.beginPath();c.moveTo(W*.5,y);c.lineTo(W*(i%2?.69:.84),y);c.stroke();
+        if(i%2===0)text(c,String(i),W*.30,y,H*.104,{align:'center',base:'middle'});
+      }
+      c.beginPath();c.moveTo(W*.5,0);c.lineTo(W*.5,H*.94);c.stroke();
+    },{feature:name+'ScaleLabel',px:288,metalness:.26});
+    scale.position.set(0,6.244,0);scale.rotation.y=Math.PI/2;g.add(scale);
+    const vern=wrap(key+'vernier',.804,.55,2*Math.PI,(c,W,H)=>{
+      plate(c,W,H,'#c6ccd1');
+      c.strokeStyle='#131920';c.lineWidth=W*.0021;
+      for(let i=-12;i<=12;i++){
+        const x=W*(.5+i/divisions);
+        c.beginPath();c.moveTo(x,H);c.lineTo(x,H*(i%5?.63:.42));c.stroke();
+        if(i%5===0)text(c,String((i+divisions)%divisions),x,H*.34,H*.31,{align:'center'});
+      }
+    },{feature:name+'VernierLabel',px:1536,metalness:.29});
+    vern.position.set(0,7.388,0);vern.rotation.y=scale.rotation.y;
+    g.add(vern);
     const flow = sticker(key + 'flow', 2.2, 1.5, (c, W, H) => { plate(c, W, H, '#bcc3c9'); text(c, 'SS-4BMG', W/2, H*0.36, H*0.24, {align: 'center', bold: true}); arrow(c, W*0.2, W*0.8, H*0.62, H*0.07, '#15191d'); text(c, '316 SS   BM', W/2, H*0.92, H*0.14, {align: 'center'}); },
       {feature: name + 'FlowLabel', px: 384, metalness: 0.45, roughness: 0.4});
     flow.position.set(1.274, -0.2, 0); flow.rotation.y = Math.PI/2; g.add(flow);
@@ -193,8 +255,9 @@ window.QXPurchased = (function(){
     const tag = wrap(key + 'tag', 1.419, 1.25, 1.9, (c, W, H) => { plate(c, W, H, '#eef0f1', '#30363c'); text(c, 'DH   N.C.', W/2, H*0.30, H*0.20, {align: 'center', bold: true}); text(c, '6LVV-DH6BW6-P-C', W/2, H*0.56, H*0.15, {align: 'center'}); text(c, 'AIR 4.2–8.2 bar   MAX 220 °C', W/2, H*0.82, H*0.12, {align: 'center'}); }, {feature: 'hotValveTypeLabel', px: 512});
     tag.position.set(0, 6.0, 0); tag.rotation.y = o.labelTurn === undefined ? -Math.PI/2 : o.labelTurn; g.add(tag);
     const side = o.flowSide === 1 ? 1 : -1;     /* грань корпуса с наклейкой: +x или −x; стрелка — по ходу потока (к +z) */
-    const flow = sticker(key + 'flow' + side, 2.4, 1.1, (c, W, H) => { plate(c, W, H, '#bcc3c9'); if(side > 0) arrow(c, W*0.86, W*0.14, H*0.5, H*0.11, '#15191d'); else arrow(c, W*0.14, W*0.86, H*0.5, H*0.11, '#15191d'); }, {feature: 'hotValveFlowLabel', px: 256, metalness: 0.45, roughness: 0.4});
-    flow.position.set(side*1.594, -0.35, 0); flow.rotation.y = side*Math.PI/2; g.add(flow);
+    const flow = sticker(key + 'flow' + side, 2.4, .52, (c, W, H) => { plate(c, W, H, '#bcc3c9'); if(side > 0) arrow(c, W*0.86, W*0.14, H*0.5, H*0.11, '#15191d'); else arrow(c, W*0.14, W*0.86, H*0.5, H*0.11, '#15191d'); }, {feature: 'hotValveFlowLabel', px: 256, metalness: 0.45, roughness: 0.4});
+    // Между верхом крышки клемм и бобышкой свободно 6,66 мм.
+    flow.position.set(side*1.594,.837,0); flow.rotation.y = side*Math.PI/2; g.add(flow);
     return {group: g, zTube: zR, baseY: -1.13, topY: 9.07, mountHoles: M5,
       dims: {source: 'Swagelok, габаритный чертёж 6LVV-DH6BW6-P-C-29938', heightMm: 102, endToEndMm: 57.2, bodyMm: [31.8, 31.8], axisAboveBaseMm: 11.3, actuatorDiaMm: 28.3, actuatorFlatsMm: 27.0, airFitting: '1/8″ Swagelok, шестигранник 7/16″', ends: '2 × 3/8″ под сварку встык', mounting: '4 × M5×0,8-6H × 6,4 на Ø25,4'}};
   }
@@ -205,7 +268,7 @@ window.QXPurchased = (function(){
      К каждому концу — ответная часть VCR: прокладка, ниппель под сварку и накидная гайка 3/4″ (стандартные детали соединения). */
   function hvcr(o){
     o = o || {}; const C = CS(), key = 'qx143-h-', name = o.name || 'ventValve';
-    const steel = o.steel || std(0xb7bec5, {roughness: 0.3}), fit = o.fit || std(0xa7b0b8, {roughness: 0.35}), hand = o.handle || std(0x2a5d3a, {roughness: 0.55, metalness: 0.25}), silver = o.gasket || std(0xd9dde0, {metalness: 0.9, roughness: 0.25});
+    const steel = o.steel || std(0xb7bec5, {roughness: 0.3}), fit = o.fit || std(0xa7b0b8, {roughness: 0.35}), hand = o.handle || std(0x25613d, {roughness: 0.42, metalness: 0.52}), silver = o.gasket || std(0xd9dde0, {metalness: 0.9, roughness: 0.25});
     const g = new THREE.Group(), zE = 2.69, zG = 2.76, tubes = o.tubes || [1.9, 1.9];     /* торец конца VCR, торец ниппеля (прокладка 0,7 мм), длина трубки ниппеля за гайкой: [вход (+z), выход (−z)] */
     g.add(feat(C.mesh(key + 'body', () => {
       let b = C.box([0, -0.025, 0], [2.06, 2.03, 2.23])                              /* корпус: ось в 10,4 мм над основанием */
@@ -229,11 +292,29 @@ window.QXPurchased = (function(){
         .subtract(C.cylinder([0, 0, s*(zG + 0.25)], [0, 0, s*(zNutBack + 0.01)], 0.33, 32)), fit), name + side + 'Nut', {bore: 0.33, hollowBox: true, standard: 'Swagelok SS-4-VCR-1 (гайка 3/4″)'}));
     }
     /* рукоятка: ступица и круглая головка Ø35,1 с накаткой; верх — 60,5 мм от основания */
-    g.add(feat(C.mesh(key + 'handle', () => C.lathe([[0.52, 3.30], [0.80, 3.30], [0.80, 3.86], [1.60, 3.86], [1.755, 3.96], [1.755, 4.86], [1.62, 5.01], [0, 5.01], [0, 3.46], [0.52, 3.46]], 56, [0, 0, 0], 'y'), hand), name + 'Handle', {knurl: true}));
-    const top = sticker(key + 'top', 2.2, 2.2, (c, W, H) => { c.fillStyle = '#2a5d3a'; c.fillRect(0, 0, W, H); c.strokeStyle = '#e9eef0'; c.fillStyle = '#e9eef0'; c.lineWidth = W*0.03;
-      c.beginPath(); c.arc(W/2, H/2, W*0.30, Math.PI*0.75, Math.PI*2.1); c.stroke(); c.beginPath(); c.moveTo(W*0.84, H*0.60); c.lineTo(W*0.74, H*0.47); c.lineTo(W*0.90, H*0.44); c.closePath(); c.fill();
-      text(c, 'OPEN', W/2, H*0.56, H*0.13, {align: 'center', bold: true, color: '#e9eef0'}); }, {feature: name + 'HandleLabel', px: 256, roughness: 0.6});
-    top.rotation.x = -Math.PI/2; top.position.set(0, 5.014, 0); g.add(top);
+    // Наружный диаметр 35,1 мм и высота прежние. Рисунок накатки
+    // и риски на лицевой фаске условны, все канавки направлены внутрь.
+    const handle=C.mesh(key+'fluted-wheel',()=>C.lathe([
+      [.52,3.30],[.80,3.30],[.80,3.86],[1.60,3.86],[1.755,3.96],[1.755,4.86],
+      [1.62,5.01],[1.536,5.01],[1.512,4.995],[1.488,5.01],[0,5.01],[0,3.46],[.52,3.46]
+    ],256,[0,0,0],'y',(r,h,i)=>r===1.755&&i%4>=2?r-.023:r),hand);
+    g.add(feat(handle,name+'Handle',{knurl:true,handleDiaMm:35.1}));
+    // Трафаретная печать на круглой площадке. Основа у букв прозрачная.
+    const top=sticker(key+'opening',2.83,2.83,(c,W,H)=>{
+      const ink='#f1f5ef',x=W/2,y=H/2,r=W*.354;
+      const end=-Math.PI*1.09,tx=x+r*Math.cos(end),ty=y+r*Math.sin(end);
+      c.strokeStyle=c.fillStyle=ink;c.lineWidth=W*.031;c.lineCap='round';
+      c.beginPath();c.arc(x,y,r,.19*Math.PI,end,true);c.stroke();
+      // Стрелка касается окружности по касательной, надпись остаётся в центре.
+      const dx=Math.sin(end),dy=-Math.cos(end),a=W*.056;
+      c.beginPath();c.moveTo(tx+dx*a*1.6,ty+dy*a*1.6);
+      c.lineTo(tx-dy*a-dx*a*.55,ty+dx*a-dy*a*.55);
+      c.lineTo(tx+dy*a-dx*a*.55,ty-dx*a-dy*a*.55);
+      c.closePath();c.fill();
+      text(c,'OPEN',x,y+H*.013,H*.145,{align:'center',base:'middle',bold:true,maxW:W*.5,color:ink});
+    },{feature:name+'HandleLabel',px:512,round:true,roughness:.59,metalness:.03});
+    top.material.alphaTest=.34;top.material.depthWrite=true;
+    top.rotation.x=-Math.PI/2;top.position.set(0,5.014,0);g.add(top);
     const flow = sticker(key + 'flow', 1.8, 1.5, (c, W, H) => { plate(c, W, H, '#bcc3c9'); text(c, 'SS-4H-VCR', W/2, H*0.36, H*0.22, {align: 'center', bold: true}); arrow(c, W*0.2, W*0.8, H*0.62, H*0.07, '#15191d'); text(c, '316 SS', W/2, H*0.92, H*0.14, {align: 'center'}); },
       {feature: name + 'FlowLabel', px: 320, metalness: 0.45, roughness: 0.4});
     flow.position.set(1.034, -0.1, 0); flow.rotation.y = Math.PI/2; g.add(flow);      /* грань +x; стрелка — к −z */
@@ -291,13 +372,13 @@ window.QXPurchased = (function(){
       [.736,-.002],[.736,-2.182],[.232,-2.182],[.232,-2.399],[0,-2.399]],40,[3.351,3.46,0],'z'),black),name+'Coil'));
     g.add(feat(C.mesh(key+'gland',()=>C.lathe([[.256,4.302],[.32,4.302],[.32,4.75],[.256,4.75]],32,[0,3.9,1.2],'x'),black),name+'CableGland'));
     const spring=QXConnections.pilot(g,stemM);
-    /* таблички: тип на приводе (грань +z), метка стороны седла на корпусе */
+    /* таблички: обе метки обращены к проходу, соседний затвор стоит по +z */
     const tag = sticker(key + 'tag', 3.6, 1.9, (c, W, H) => { plate(c, W, H, '#eef0f1', '#30363c'); text(c, 'HV ANGLE VALVE', W/2, H*0.26, H*0.17, {align: 'center', bold: true}); text(c, '26428-KA41', W/2, H*0.52, H*0.19, {align: 'center', bold: true});
       text(c, 'DN 25 ISO-KF   N.C.   24 V DC', W/2, H*0.74, H*0.12, {align: 'center'}); text(c, 'AIR 4–8 bar   M5', W/2, H*0.91, H*0.12, {align: 'center'}); }, {feature: name + 'TypeLabel', px: 512});
-    tag.position.set(0, 3.4, 2.404); g.add(tag);
+    tag.rotation.y=Math.PI;tag.position.set(0,3.4,-2.404); g.add(tag);
     const seat = sticker(key + 'seat', 1.6, 1.0, (c, W, H) => { plate(c, W, H, '#c6cacd'); c.fillStyle = '#15191d'; c.beginPath(); c.moveTo(W*0.16, H*0.2); c.lineTo(W*0.44, H*0.2); c.lineTo(W*0.30, H*0.8); c.closePath(); c.fill(); text(c, 'SEAT', W*0.72, H*0.62, H*0.34, {align: 'center', bold: true}); },
       {feature: name + 'SeatLabel', px: 256, metalness: 0.4, roughness: 0.45});
-    seat.position.set(0, -1.6, 2.404); g.add(seat);
+    seat.rotation.y=Math.PI;seat.position.set(0,-1.6,-2.404); g.add(seat);
     return {group: g, plate: plateM, stem: stemM, spring, strokeMm: 8, seatFaceY: -5.0, sideFaceX: -5.0, topY: 6.06,
       dims: {source: 'VAT, чертёж 240055 rev B (HV angle valve, 26428-KA41)', bodyMm: [48, 48], seatFaceToAxisMm: 50, sideFaceToAxisMm: 50, axisToActuatorEndMm: 60.6, flangeDiaMm: 40, boreMm: 25, pilotCoilAxisMm: 34.6, strokeMm: 8, air: 'M5, 4–8 bar', massKg: 0.5}};
   }
@@ -386,9 +467,10 @@ window.QXPurchased = (function(){
       'gatePositionIndicator',{connector:'7 pin',clearanceMm:131.5,hollowBox:true}));
     QXConnections.gateIO(g,pistonM,o.part||'bGate');
     /* таблички */
-    const tag = sticker(key + 'tag', 5.2, 2.6, (c, W, H) => { plate(c, W, H, '#eef0f1', '#30363c'); text(c, 'MINI UHV GATE VALVE', W/2, H*0.24, H*0.15, {align: 'center', bold: true}); text(c, '01032-CE21', W/2, H*0.50, H*0.20, {align: 'center', bold: true});
+    const tag = sticker(key + 'tag', 4.5, 2.25, (c, W, H) => { plate(c, W, H, '#eef0f1', '#30363c'); text(c, 'MINI UHV GATE VALVE', W/2, H*0.24, H*0.15, {align: 'center', bold: true}); text(c, '01032-CE21', W/2, H*0.50, H*0.20, {align: 'center', bold: true});
       text(c, 'DN 40 CF-F   N.C.   ≤ 250 °C', W/2, H*0.72, H*0.115, {align: 'center'}); text(c, 'AIR 5–7 bar   G 1/8″', W/2, H*0.90, H*0.115, {align: 'center'}); }, {feature: 'gateTypeLabel', px: 640});
-    tag.position.set(-0.6, 14.6, 3.505); g.add(tag);
+    // От R4 до продольного паза свободно 47,5 мм. Оставляем по 1,25 мм.
+    tag.position.set(-.725,14.6,3.505); g.add(tag);
     const seat = sticker(key + 'seat', 2.4, 0.9, (c, W, H) => { plate(c, W, H, '#b4bbc2'); c.fillStyle = '#15191d'; c.beginPath(); c.moveTo(W*0.08, H*0.2); c.lineTo(W*0.30, H*0.2); c.lineTo(W*0.19, H*0.82); c.closePath(); c.fill(); text(c, 'SEAT SIDE', W*0.66, H*0.64, H*0.36, {align: 'center', bold: true}); },
       {feature: 'gateSeatLabel', px: 320, metalness: 0.4, roughness: 0.45});
     seat.position.set(0, 5.6, 0.804); g.add(seat);
@@ -423,6 +505,6 @@ window.QXPurchased = (function(){
       dims: {source: 'Spellman High Voltage, страница изделия MPS (исполнение 1–10 кВ)', part: 'MPS5P10/24', sizeMm: [70, 30, 130], massG: 420, output: '+5 кВ, 2 мА, 10 Вт', input: '+24 В'}};
   }
 
-  return {hexPts, hexR, sticker, wrap, labelMaterial, plate, arrow, text, warnTriangle, prohibit, tubeNut, roundBar, capScrew, bm, dh, hvcr, vat264, md40ht, vat010, mps};
+  return {hexPts, hexR, printed, printing, faceGeometry, sticker, wrap, labelMaterial, plate, arrow, text, warnTriangle, prohibit, tubeNut, roundBar, capScrew, bm, dh, hvcr, vat264, md40ht, vat010, mps};
 })();
 window.__QX_DONE = (window.__QX_DONE || []).concat("src/model3d/purchased.js");

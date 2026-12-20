@@ -81,16 +81,16 @@ window.QXSampleUI={program:null,saved:new Map(),root:null,
    for(const e of document.querySelectorAll('[data-fx],[data-st]'))e.closest('.furnace-picker')?.setAttribute('hidden','');
  },
  choose(id){if(!QXSamplePrograms.list(this.sample(),QXInlets.mode,QXInlets.head).some(p=>p.id===id)){showToast(window.I18N?.lang==='en'?'This program is unavailable for this sample. Current program kept.':'Температурный режим недоступен: для этой пробы требуется '+(this.program?.targetC??'—')+' °C, предел '+(this.program?.limitC??'—')+' °C. Текущая программа сохранена.','error');document.getElementById('sampleProgram').value=this.program?.id||'';return false;}if(id===this.program?.id)return true;QXInlets.stop();if(window._qxInletAnim?.t>=0){_qxInletAnim.restore();_qxInletAnim.t=-1;}this.saved.set(this.key(),id);QXInlets.sync();this.apply();QXInletSession.invalidate();return true;},
- changed(){
+ changed(interactive=false){
    const update=()=>{
      QXInlets.stop();
      QXInletSession.finish();
      if(this.none()){
        // Ввод не применим. Возвращаем базовую сборку без выбранного модуля.
-       if(QXInlets.mode!=='A'&&this.selectRaw)this.selectRaw('A');
+       if(QXInlets.mode!=='A'&&this.selectRaw)this.selectRaw('A',interactive);
      }else if(!this.allowed(QXInlets.mode)){
        const m=['A','B','C','D'].find(m=>this.allowed(m));
-       if(m&&m!==QXInlets.mode)QXInlets.select(m);
+       if(m&&m!==QXInlets.mode)QXInlets.select(m,interactive);
      }
      QXInlets.sync();
      this.apply();
@@ -129,22 +129,70 @@ window.QXSampleUI={program:null,saved:new Map(),root:null,
 (function(){
  const U=QXSampleUI,Q=QXInlets,S=QXInletSession;
  const actions=document.querySelector('.bc-cycle-actions');if(actions){const host=document.createElement('div');host.innerHTML='<label id="sampleProgramLabel" for="sampleProgram"></label><div class="select-wrap" id="sampleProgramWrap"><select id="sampleProgram"></select></div><p class="group-desc" id="sampleRouting" role="status"></p><p class="group-desc" id="sampleThermalState" aria-live="off"></p>';actions.before(host);document.getElementById('sampleProgram').onchange=e=>U.choose(e.target.value);}
- const sync=Q.sync.bind(Q);Q.sync=function(){const list=U.resolve();sync();U.sync(list);};const select=Q.select.bind(Q);U.selectRaw=select;Q.select=function(m){if(!U.allowed(m)){
+ const sync=Q.sync.bind(Q);Q.sync=function(){const list=U.resolve();sync();U.sync(list);};const select=Q.select.bind(Q);U.selectRaw=select;Q.select=function(m,interactive=false){if(!U.allowed(m)){
    const en=window.I18N?.lang==='en';
    const why=m==='D'?(en?'Select the Fe, Au, C or Cu/TiO₂ target in the system list for inlet D.':'Для ввода D выберите твёрдую мишень Fe, Au, C или Cu/TiO₂ в списке реакций.'):
      (en?'Inlet '+m+' is unavailable. ':'Ввод '+m+' недоступен для выбранной реакции. ')+U.reason();
    showToast(why,'error');
    document.getElementById('inletModuleSelect').value=U.none()?'':Q.mode;
    return false;
- }if(m==='C'&&!U.allowed('C',true))Q.head=U.sample()?.routes?.C?.[0]||'ESI';const ok=select(m);if(ok)U.apply();return ok;};
+ }if(m==='C'&&!U.allowed('C',true))Q.head=U.sample()?.routes?.C?.[0]||'ESI';const ok=select(m,interactive);if(ok)U.apply();return ok;};
  const start=Q.start.bind(Q);Q.start=function(e){if(this.mode==='D'&&(!e||e.type!=='click'||e.currentTarget!==document.getElementById('bcStart')))return false;if(!U.allowed(this.mode,true)){showToast(U.reason(),'error');return false;}if(this.scene?.state.t>=0||window._qxInletAnim?.t>=0)return false;U.updateAdmission();if(U.admission){showToast(U.admission,'error');return false;}window._qx3d?.wiringView?.('');return start();};
  const readC=Q.readC.bind(Q);Q.readC=function(){return {...readC(),temperatureC:U.program?.targetC||200};};
  const options=S.options.bind(S);S.options=function(engineering){const c=options(engineering),p=U.program;if(Q.mode!=='A'||!p)return c;if(!U.allowed('A'))throw new Error('Incompatible sample');if(engineering&&(c.targetC>p.limitC-5||c.targetC<p.targetC-20))throw new Error('Target outside sample program');Object.assign(c,{targetC:engineering?c.targetC:p.targetC,maximumC:p.limitC,rampKmin:p.rampKmin,holdS:p.holdS});c.lineTargetC=Math.max(25,c.targetC-5);c.minimumLineC=Math.max(23,c.targetC-10);if(p.noHeat)Object.assign(c,{targetC:25,lineTargetC:25,minimumLineC:23,powerFurnaceW:0,powerLineW:0});return c;};
  const begin=S.begin.bind(S);S.begin=function(...args){if(Q.mode==='A'){U.updateAdmission();if(!U.allowed('A')||U.admission){S.message(U.admission||U.reason(),true);return false;}}return begin(...args);};const render=S.render.bind(S);S.render=function(){render();U.render();};
  const ready=QXInletController.prototype.ready;QXInletController.prototype.ready=function(){const ok=ready.call(this)&&(this.hotValveK===undefined||this.hotValveK>=this.config.minimumLineC+273.15);if(!ok){this.sampleHoldSince=null;return false;}if(this.sampleHoldSince==null)this.sampleHoldSince=this.state.timeS;return this.state.timeS-this.sampleHoldSince>=(this.config.holdS||0);};
- const build=window.QXBuildInlets;window.QXBuildInlets=function(ctx){const api=build(ctx);U.root=ctx.root;U.sync();U.apply();const begin=api.start.bind(api),tick=api.tick.bind(api),stop=api.stop.bind(api),trip=api.trip.bind(api);api.start=function(r){const ok=begin(r);this.thermal=U.program&&!U.program.qualitative?new QXSampleHeat(U.program):null;return ok;};api.stop=function(){if(this.thermal)this.thermal.powerW=0;return stop();};api.trip=function(reason){if(this.thermal){this.thermal.fault=reason;this.thermal.powerW=0;}return trip(reason);};api.tick=function(dt){if(Q.paused)return;if(this.state.t<0){U.render();return tick(dt);}if(this.state.fault)return tick(dt);const h=this.thermal,m=this.motionOrigin==null?-1:this.state.t-this.motionOrigin,waiting=h&&(Q.mode==='C'&&this.state.t>=1.9||m>=2&&m<14);if(waiting){h.step(Math.min(60,Math.max(0,dt)*60));if(h.fault){this.trip(h.fault);return;}if(!h.ready){tick(0);this.state.hvOn=false;this.state.phase='WARMING';ctx.root.traverse(o=>{if(o.userData?.visualOnly)o.visible=false;});this.updateCaption();const label=document.getElementById('bcCycleState');if(label)label.textContent=(window.I18N?.lang==='en'?'Warming: ':'Прогрев: ')+h.T.toFixed(0)+' / '+h.program.targetC+' °C';U.render();return;}}tick(dt);if(this.state.phase==='ANALYZE'&&this.thermal&&!this.thermal.ready){this.state.phase='WARMING';this.state.hvOn=false;ctx.root.traverse(o=>{if(o.userData?.visualOnly)o.visible=false;});this.updateCaption();}U.render();};return api;};
+ // И пошаговая загрузка, и смена ввода вызывают этот метод после сборки узлов.
+ U.bindScene=function(ctx,api){
+   U.root=ctx.root;
+   U.sync();
+   U.apply();
+   const begin=api.start.bind(api),tick=api.tick.bind(api);
+   const stop=api.stop.bind(api),trip=api.trip.bind(api);
+   api.start=function(r){
+     const ok=begin(r);
+     this.thermal=U.program&&!U.program.qualitative?new QXSampleHeat(U.program):null;
+     return ok;
+   };
+   api.stop=function(){
+     if(this.thermal)this.thermal.powerW=0;
+     return stop();
+   };
+   api.trip=function(reason){
+     if(this.thermal){this.thermal.fault=reason;this.thermal.powerW=0;}
+     return trip(reason);
+   };
+   function warming(){
+     api.state.hvOn=false;
+     api.state.phase='WARMING';
+     ctx.root.traverse(o=>{if(o.userData?.visualOnly)o.visible=false;});
+     api.updateCaption();
+   }
+   api.tick=function(dt){
+     if(Q.paused)return;
+     if(this.state.t<0){U.render();return tick(dt);}
+     if(this.state.fault)return tick(dt);
+     const h=this.thermal;
+     const m=this.motionOrigin==null?-1:this.state.t-this.motionOrigin;
+     if(h&&((Q.mode==='C'&&this.state.t>=1.9)||(m>=2&&m<14))){
+       h.step(Math.min(60,Math.max(0,dt)*60));
+       if(h.fault){this.trip(h.fault);return;}
+       if(!h.ready){
+         tick(0);
+         warming();
+         const label=document.getElementById('bcCycleState');
+         if(label)label.textContent=(window.I18N?.lang==='en'?'Warming: ':'Прогрев: ')+h.T.toFixed(0)+' / '+h.program.targetC+' °C';
+         U.render();
+         return;
+       }
+     }
+     tick(dt);
+     if(this.state.phase==='ANALYZE'&&h&&!h.ready)warming();
+     U.render();
+   };
+ };
  document.addEventListener('change',e=>{if(!['inletTarget','inletTargetRange'].includes(e.target.id))return;const p=U.program;if(!p||p.qualitative||Q.mode!=='A')return;const min=p.noHeat?25:Math.max(25,p.targetC-20),max=p.noHeat?25:Math.min(200,p.limitC-5),v=Number(e.target.value);if(!Number.isFinite(v)||v<min||v>max){showToast(window.I18N?.lang==='en'?'Allowed temperature '+min+'–'+max+' °C. Restored '+p.targetC+' °C.':'Температура несовместима с пробой: допустимо '+min+'–'+max+' °C. Возвращена уставка '+p.targetC+' °C.','error');for(const id of ['inletTarget','inletTargetRange'])document.getElementById(id).value=p.targetC;document.getElementById('inletTarget').dispatchEvent(new Event('input',{bubbles:true}));e.stopImmediatePropagation();}},true);
- const oldBuild=window.buildSidebarForSystem;window.buildSidebarForSystem=function(...args){const value=oldBuild(...args);U.changed();return value;};
+ const oldBuild=window.buildSidebarForSystem;window.buildSidebarForSystem=function(key,interactive=false){const value=oldBuild(key);U.changed(interactive);return value;};
  window.addEventListener('i18n:changed',()=>setTimeout(()=>U.sync(),0));window.addEventListener('DOMContentLoaded',()=>{U.changed();setTimeout(()=>U.sync(),100);},{once:true});
 })();
 window.__QX_DONE = (window.__QX_DONE || []).concat("src/ui/sample-programs.js");
