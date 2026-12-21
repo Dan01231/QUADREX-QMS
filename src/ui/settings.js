@@ -241,16 +241,112 @@ function fmtRatio(n){
   const v=String(Math.round(n*100)/100);
   return (window.I18N?.lang==="en"?v:v.replace(".",","))+"×";
 }
+// Меню находится вне WebGL, переживает пересборку сцены и открывается в видимой части окна.
+const qxQualityMenu=(()=>{
+  const button=document.getElementById('qualityPreset3d'),list=document.getElementById('qxQualityList');
+  const rows=['auto',...Object.keys(QXGraphics.levels)].map(key=>{
+    const row=document.createElement('div');
+    row.setAttribute('role','option');row.tabIndex=-1;row.dataset.quality=key;
+    row.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m2 8 4 4 8-8"/></svg><span></span><small></small>';
+    list.append(row);
+    return row;
+  });
+  const topLayer=typeof list.showPopover==='function';
+  if(topLayer)list.setAttribute('popover','manual');
+
+  function close(focus=false){
+    if(list.hidden)return;
+    button.setAttribute('aria-expanded','false');
+    if(topLayer)list.hidePopover();
+    list.hidden=true;
+    if(focus)button.focus({preventScroll:true});
+  }
+  function place(){
+    if(list.hidden)return;
+    const r=button.getBoundingClientRect(),v=window.visualViewport,gap=8;
+    const x=v?.offsetLeft||0,y=v?.offsetTop||0;
+    const right=x+(v?.width||innerWidth),bottom=y+(v?.height||innerHeight);
+    if(!r.width||r.bottom<=y||r.top>=bottom||r.right<=x||r.left>=right){close();return;}
+    // Пристёгиваем край к кнопке. В маленьком окне оставляем прокрутку у списка.
+    list.style.width=Math.min(Math.max(r.width,212),right-x-2*gap)+'px';
+    const height=list.scrollHeight+2,above=r.top-y-2*gap,below=bottom-r.bottom-2*gap;
+    const up=above>=height||above>=below;
+    list.style.maxHeight=Math.max(0,up?above:below)+'px';
+    list.style.left=Math.max(x+gap,Math.min(r.left,right-list.offsetWidth-gap))+'px';
+    list.style.top=(up?r.top-gap-list.offsetHeight:r.bottom+gap)+'px';
+  }
+  function highlight(row){
+    row.focus({preventScroll:true});
+    const pos=row.offsetTop-list.scrollTop;
+    if(pos<5)list.scrollTop=row.offsetTop-5;
+    else if(pos+row.offsetHeight>list.clientHeight-5)list.scrollTop+=pos+row.offsetHeight-list.clientHeight+5;
+  }
+  function open(){
+    if(button.disabled||!button.offsetWidth||!list.hidden)return;
+    list.hidden=false;
+    if(topLayer)list.showPopover();
+    button.setAttribute('aria-expanded','true');
+    place();
+    if(!list.hidden)highlight(rows.find(el=>el.dataset.quality===button.value)||rows[0]);
+  }
+  function choose(row){
+    if(!row||list.hidden)return;
+    close(true);
+    if(row.dataset.quality===button.value)return;
+    button.value=row.dataset.quality;
+    button.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  button.addEventListener('click',()=>list.hidden?open():close(true));
+  button.addEventListener('keydown',e=>{
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault();e.stopPropagation();open();
+    }
+  });
+  list.addEventListener('click',e=>choose(e.target.closest('[data-quality]')));
+  list.addEventListener('keydown',e=>{
+    const i=rows.indexOf(document.activeElement),n=rows.length;
+    const move={ArrowUp:(i+n-1)%n,ArrowDown:(i+1)%n,Home:0,End:n-1};
+    e.stopPropagation();
+    if(e.key==='Tab'){close(true);return;}
+    if(e.ctrlKey||e.metaKey)return;
+    if(e.key==='Escape'){e.preventDefault();close(true);return;}
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)choose(rows[i]);return;}
+    const next=Number.isInteger(move[e.key])?rows[move[e.key]]:e.key.length===1?
+      rows.find(r=>r.querySelector('span').textContent.toLowerCase().startsWith(e.key.toLowerCase())):null;
+    if(next){e.preventDefault();highlight(next);}
+  });
+  const outside=e=>{
+    if(!list.hidden&&!button.contains(e.target)&&!list.contains(e.target))close();
+  };
+  document.addEventListener('pointerdown',outside,true);
+  document.addEventListener('focusin',outside);
+  window.addEventListener('blur',()=>close());
+  window.addEventListener('resize',place);
+  window.addEventListener('scroll',e=>{if(!list.hidden&&e.target!==list)place();},{capture:true,passive:true});
+  window.visualViewport?.addEventListener('resize',place);
+  window.visualViewport?.addEventListener('scroll',place);
+  return function sync(p,label){
+    if(qxScenePending)close();
+    button.disabled=!!qxScenePending;
+    button.value=p.mode;
+    document.getElementById('qxCurrentProfile').textContent=(p.auto?label('auto')+' · ':'')+label(p.level);
+    for(const row of rows){
+      const key=row.dataset.quality;
+      row.setAttribute('aria-selected',String(p.mode===key));
+      row.querySelector('span').textContent=label(key);
+      row.querySelector('small').textContent=key==='auto'?label(QXGraphics.recommend()):
+        document.querySelector('.qx-presets input[value="'+key+'"]').parentElement.querySelector('small').textContent;
+    }
+    place();
+  };
+})();
 function syncQualityUI(s=SettingsStore.get()){
   const en=window.I18N?.lang==="en",p=QXGraphics.profile(s);
   const at=id=>document.getElementById(id);
   at('perfAutoToggle').checked=p.auto;
   for(const option of document.querySelectorAll('.qx-presets input'))option.checked=option.value===p.level;
-  const quick=at('qualityPreset3d'),label=id=>QXGraphics.title(id,en);
-  for(const o of quick.options)o.textContent=label(o.value);
-  quick.value=p.mode;
-  quick.setAttribute("aria-label",en?"3D quality":"Качество 3D");
-  at('qxCurrentProfile').textContent=(p.auto?label("auto")+" · ":"")+label(p.level);
+  const label=id=>QXGraphics.title(id,en);
+  qxQualityMenu(p,label);
   at("deviceStatusBadge").textContent=p.auto
     ? (en?"Current setting is ":"Сейчас выбрано ")+label(p.level).toLowerCase()+(en?". Resolution follows movement.":". При движении разрешение подстраивается.")
     : (en?"Manual selection is saved on this device.":"Ручной выбор сохраняется на этом устройстве.");
@@ -264,7 +360,6 @@ function syncQualityUI(s=SettingsStore.get()){
      "Чётче гравировка, детальнее оборудование мастерской и тени.",
      "До 4K в покое. При облёте с автоматическим масштабом разрешение снижается. Для контактных теней оставьте тени включёнными, а сглаживание выключенным."];
   at('qxQualityHint').textContent=descriptions[p.detail];
-  at('qualityPreset3d').disabled=!!qxScenePending;
   const state=window._qx3d?.qualityState?.();
   QXGraphics.showFrame(state);
 }

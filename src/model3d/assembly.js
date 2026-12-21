@@ -2924,7 +2924,7 @@ function* qxSceneSteps(container,incremental){
   listen(renderer.domElement, "dblclick", e=>{
     const p = pickPoint(e.clientX, e.clientY);
     if(p){ camTargetWant.copy(p); camEase = CAM_EASE_JUMP; flashPivot(); }
-    else if(!wiringInspector?.active())recenter();
+    else if(!wiringInspector?.active())recenter(true);
   });
 
   // Direct loading clicks are supported by the B and C inlet modules only.
@@ -3787,10 +3787,7 @@ function* qxSceneSteps(container,incremental){
   listen(renderer.domElement, "touchend", touchEnd);
   listen(renderer.domElement, "touchcancel", camReleaseAll);
 
-  /* Виды: углы задаются жёстко, а цель возвращается в начало координат — сборка построена
-     вокруг него, поэтому кнопка вида остаётся гарантированным способом вернуться к модели,
-     если камера улетела в сторону. В адаптивном режиме подобранный двойным кликом центр
-     вращения сохраняется (как «Установить ЦВ» в Компас-3D) — но только пока он на сборке. */
+  // Стандартные ракурсы показывают всю сборку и сбрасывают локальный центр вращения.
   function setView(ry, rx){
     camReleaseAll();
     rotYWant=nearest(ry,rotY);rotXWant=nearest(rx,rotX);
@@ -3868,21 +3865,14 @@ function* qxSceneSteps(container,incremental){
   }
   listen(document.getElementById("viewFrontBtn"), "click", ()=> setView(0, 0.001));
   listen(document.getElementById("viewSideBtn"), "click", ()=> setView(Math.PI/2, 0.001));
-  function isoAngles(){
+  // Начальный ракурс выбран для обзора установки. В изометрии направление
+  // взгляда образует равные углы с тремя осями. У ввода D смотрим с другой стороны.
+  function homeAngles(){
     return window.QXInlets?.mode==="D" ? [-2.38,.38] : [.5,.35];
   }
-  listen(document.getElementById("viewIsoBtn"), "click", ()=> setView(...isoAngles()));
-
-  /* ---------- НАЧАЛЬНЫЙ ВИД ----------
-     Изометрия по габариту всей видимой сборки — при первом открытии 3D-страницы, когда сохранённого положения камеры
-     для режима ещё нет. Вписывание с сохранением углов доступно по Home. */
-  function fitInitialView(){
-    const [ry,rx]=isoAngles();
-    rotYWant = ry + Math.PI*2*Math.round((rotY - ry)/(Math.PI*2));
-    rotXWant = rx;
-    viewFit(rotYWant, rotXWant, false);
-    camEase = CAM_EASE_JUMP;
-  }
+  listen(document.getElementById("viewIsoBtn"), "click", ()=>{
+    setView(window.QXInlets?.mode==="D" ? -3*Math.PI/4 : Math.PI/4, Math.asin(1/Math.sqrt(3)));
+  });
 
   /* ---------- 1.41: ЗАПОМИНАНИЕ ПОЛОЖЕНИЯ КАМЕРЫ ----------
      Ракурс, дистанция и цель хранятся в localStorage (quadrex.camera.v1) отдельно для режимов A/B/C и
@@ -3915,11 +3905,12 @@ function* qxSceneSteps(container,incremental){
   }
   window._qx3d.restoreCamera = (mode, snap)=> camRestore(mode, snap);
   window._qx3d.cameraState = ()=> camState();
-  function recenter(){
+  // Кнопка с кубом и клавиша Home завершают даже незаконченный переход между ракурсами.
+  // При двойном щелчке по фону сохраняем угол, выбранный при осмотре.
+  function recenter(keepAngles=false){
     camReleaseAll();pivotFadeT=0;pivotMat.opacity=0;
     if(wiringInspector?.active())wiringInspector.restore();
-    window._qx3d.fitView({rotY,rotX,snap:true});
-    dirty=true;
+    window._qx3d.fitView(keepAngles?{rotY,rotX,snap:true}:{snap:true});
   }
   // Чистый кадр в родном разрешении профиля. Забираем буфер синхронно
   // с отрисовкой, без постоянного preserveDrawingBuffer и копии в base64.
@@ -3960,16 +3951,16 @@ function* qxSceneSteps(container,incremental){
     }catch{shotError();}
   }
   const fitButton=document.getElementById("qxRecenter");
-  if(fitButton)listen(fitButton,"click",recenter);
+  if(fitButton)listen(fitButton,"click",()=>recenter());
   listen(window,"keydown",e=>{
     if(e.key!=="Home"||e.defaultPrevented||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||
         typingTarget(e.target)||camUiBusy()||container.clientWidth===0||wiringInspector?.active())return;
-    e.preventDefault();recenter();
+    e.preventDefault();if(!e.repeat)recenter();
   });
   /* вписать сборку в кадр для ракурса (тесты, смена модуля без сохранённого вида) */
   window._qx3d.fitView = function(o){
     o = o || {};
-    const [iy,ix]=isoAngles();
+    const [iy,ix]=homeAngles();
     const ry = o.rotY !== undefined ? o.rotY : iy, rx = o.rotX !== undefined ? o.rotX : ix;
     rotYWant = ry; rotXWant = rx; viewFit(ry, rx, false, o.focusFeature?mesh=>mesh.userData.feature===o.focusFeature:undefined, o.detail); camEase = CAM_EASE_JUMP;
     if(o.snap) window._qx3d.setCamera({rotY: ry, rotX: rx, dist: camDistWant, target: [camTargetWant.x, camTargetWant.y, camTargetWant.z], snap: true});
@@ -3981,8 +3972,11 @@ function* qxSceneSteps(container,incremental){
     window._qx3d.setCamera({rotY: ry, rotX: rx, dist: camDistWant, target: [camTargetWant.x, camTargetWant.y, camTargetWant.z], snap: true});
     return {dist: camDistWant, target: [camTargetWant.x, camTargetWant.y, camTargetWant.z]};
   };
-  /* начальный вид: сохранённый для текущего модуля, иначе изометрия по габариту */
-  if(!camRestore((window.QXInlets && QXInlets.mode) || "A", true)){ fitInitialView(); window._qx3d.setCamera({rotY: rotYWant, rotX: rotXWant, dist: camDistWant, target: [camTargetWant.x, camTargetWant.y, camTargetWant.z], snap: true}); camLastSig = JSON.stringify(camState()); }
+  /* Начальный вид для текущего модуля, если камера ещё не была сохранена. */
+  if(!camRestore((window.QXInlets && QXInlets.mode) || "A", true)){
+    window._qx3d.fitView({snap:true});
+    camLastSig = JSON.stringify(camState());
+  }
 
   wiringInspector=QXConnections.inspector({
     api:window._qx3d, listen, identify:partTagOf, cut:applyCutaway, explode:applyExplode,
@@ -4038,7 +4032,7 @@ function* qxSceneSteps(container,incremental){
      выбора фона (.viz3d-bgpick.open) в этот же список: оно закрывается той же Esc и на время
      забирает клавиатуру себе. */
   function camUiBusy(){
-    return !!document.querySelector(".modal-overlay.open, .viz3d-bgpick.open");
+    return !!document.querySelector('.modal-overlay.open, .viz3d-bgpick.open, #qualityPreset3d[aria-expanded="true"]');
   }
   listen(window, "keydown", e=>{
     /* Модификаторы снимаются ДО отбора клавиш и на любом keydown. Раньше эта строка стояла ниже

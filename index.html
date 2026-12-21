@@ -377,7 +377,7 @@
     <div class="viz3d-canvas-wrap">
       <div id="viz3dCanvas" role="region" aria-label="3D-модель" style="width:100%; height:100%;"></div>
       <div class="qx-scene-strip">
-        <button id="qxRecenter" type="button" title="Вписать сборку в окно (Home)" aria-label="Вписать сборку в окно">
+        <button id="qxRecenter" type="button" title="Вернуть исходный вид (Home)" aria-label="Вернуть исходный вид" aria-keyshortcuts="Home">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5M8 21H3v-5"/><path d="m12 6 5.2 3v6L12 18l-5.2-3V9Z M7 9.2l5 3 5-3m-5 3V18"/></svg>
         </button>
         <button id="qxSnapshot" type="button" title="Сохранить 3D-вид без интерфейса (PNG)" aria-label="Сохранить 3D-вид в PNG">
@@ -386,15 +386,16 @@
             <circle cx="12" cy="12.5" r="3.85"/>
           </svg>
         </button>
-        <label class="qx-scene-level">
-          <svg viewBox="0 0 20 18" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M3 15v-4m5 4V8m5 7V5m5 10V2"/></svg>
-          <select id="qualityPreset3d" data-no-session="1" aria-label="Качество 3D">
-            <option value="auto">Авто</option><option value="low">Низкое</option><option value="medium">Среднее</option><option value="high">Высокое</option><option value="ultra">Ультра</option>
-          </select>
-          <span aria-hidden="true" id="qxCurrentProfile"></span>
+        <button id="qualityPreset3d" type="button" class="qx-scene-level" data-no-session="1" value="auto"
+            aria-labelledby="qxQualityName qxCurrentProfile qxFrameSize"
+            aria-haspopup="listbox" aria-controls="qxQualityList" aria-expanded="false">
+          <span id="qxQualityName" class="sr-only">Качество 3D</span>
+          <svg class="qx-level-icon" viewBox="0 0 20 18" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M3 15v-4m5 4V8m5 7V5m5 10V2"/></svg>
+          <span id="qxCurrentProfile"></span>
           <span id="qxFrameSize"></span>
-          <svg viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m1 1 5 5 5-5"/></svg>
-        </label>
+          <svg class="qx-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m2.5 5.25 5.5 5.5 5.5-5.5"/></svg>
+        </button>
+        <div id="qxQualityList" role="listbox" aria-labelledby="qxQualityName" tabindex="-1" hidden></div>
       </div>
       <div class="viz3d-toolbar">
         <button id="viewFrontBtn" title="Вид спереди по оси канала">Спереди</button>
@@ -403,11 +404,11 @@
         <button id="camModeBtn" title="Адаптивный обзор: камера облетает центр вращения, сборка всегда остаётся в кадре. Выключено — камера двигается по сцене свободно, а сборка стоит неподвижно">Адаптивный</button>
         <button id="eduModeBtn" title="Режим обучения: подсветка узлов и информационные плашки с описанием при наведении курсора">Обучение</button>
         <div class="viz3d-bgpick" id="furnacePick">
-          <button id="furnacePickBtn" aria-haspopup="true" aria-expanded="false" title="Учебный профиль нагрева. Запуск — кнопкой «Запустить цикл ввода».">Печь<span class="chev">▾</span></button>
+          <button id="furnacePickBtn" aria-controls="furnacePickMenu" aria-haspopup="true" aria-expanded="false" title="Учебный профиль нагрева. Запуск — кнопкой «Запустить цикл ввода».">Печь<svg class="qx-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m2.5 5.25 5.5 5.5 5.5-5.5"/></svg></button>
           <div class="viz3d-bgmenu" id="furnacePickMenu" role="menu"></div>
         </div>
         <div class="viz3d-bgpick" id="bgPick">
-          <button id="bgPickBtn" aria-controls="bgPickMenu" aria-haspopup="true" aria-expanded="false" title="Освещение ангара или координатная сетка">Фон<span class="chev">▾</span></button>
+          <button id="bgPickBtn" aria-controls="bgPickMenu" aria-haspopup="true" aria-expanded="false" title="Освещение ангара или координатная сетка">Фон<svg class="qx-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m2.5 5.25 5.5 5.5 5.5-5.5"/></svg></button>
           <div class="viz3d-bgmenu" id="bgPickMenu" role="menu" aria-labelledby="bgPickBtn"></div>
         </div>
       </div>
@@ -422,9 +423,9 @@
       </div>
       <div class="hint-pill" id="hintPill">
         <div class="hint-head">
-          <button type="button" class="hint-toggle" id="hintPillToggle" aria-expanded="false" title="Свернуть/развернуть подсказку по управлению">Управление<span class="chev">▾</span></button>
+          <button type="button" class="hint-toggle" id="hintPillToggle" aria-controls="hintPillBody" aria-expanded="false" title="Свернуть/развернуть подсказку по управлению">Управление<svg class="qx-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m2.5 5.25 5.5 5.5 5.5-5.5"/></svg></button>
         </div>
-        <div class="hint-body" id="hintPillBody">ЛКМ — поворот, ПКМ — сдвиг, колесо — масштаб. Двойной щелчок по детали задаёт центр. Home или двойной щелчок по фону возвращает сборку в кадр. W/A/S/D — перемещение, Q/E — выше и ниже, стрелки — поворот. Shift ускоряет, Alt замедляет.</div>
+        <div class="hint-body" id="hintPillBody">ЛКМ — поворот, ПКМ — сдвиг, колесо — масштаб. Двойной щелчок по детали задаёт центр. Кнопка с кубом и клавиша Home возвращают исходный вид. Двойной щелчок по фону вписывает сборку в окно без поворота. W/A/S/D — перемещение, Q/E — выше и ниже, стрелки — поворот. Shift ускоряет, Alt замедляет.</div>
       </div>
     </div>
     <div id="flightMeter" role="group" aria-label="Сечение траектории" hidden>

@@ -263,8 +263,6 @@
      сайдбара, с которой страница листается пальцем. */
   #viz3dCanvas canvas{position:relative; z-index:1; display:block; touch-action:none;}
   .viz3d-bgpick{position:relative;}
-  .viz3d-bgpick > button .chev{font-size:9px; margin-left:5px; transition:transform .15s ease; display:inline-block;}
-  .viz3d-bgpick.open > button .chev{transform:rotate(180deg);}
   .viz3d-bgmenu{position:absolute; top:calc(100% + 6px); left:0; z-index:12; display:none;
     flex-direction:column; gap:3px; min-width:158px; padding:6px;
     background:var(--overlay-bg); border:1px solid var(--border); border-radius:8px;
@@ -373,8 +371,6 @@
     font-family:'Manrope','Segoe UI',sans-serif; cursor:pointer; display:flex; align-items:center; gap:6px;
     transition:all .15s ease; backdrop-filter:blur(6px);}
   .hint-pill .hint-toggle:hover{color:var(--amber); border-color:var(--amber);}
-  .hint-pill .hint-toggle .chev{transition:transform .15s ease; font-size:9px;}
-  .hint-pill.open .hint-toggle .chev{transform:rotate(180deg);}
   .hint-pill .hint-body{position:relative; background:var(--overlay-bg); border:1px solid var(--border);
     border-radius:8px; padding:9px 12px; color:var(--text-dim); line-height:1.55;
     width:100%; box-sizing:border-box; pointer-events:auto; overflow-wrap:anywhere;
@@ -1649,7 +1645,15 @@ select,.field input,.field .val{font-variant-numeric:tabular-nums}
 .viz3d-tooltip{max-width:min(288px,calc(100% - 20px));overflow:hidden;max-height:calc(100% - 16px)}
 #viz3dCanvas{min-width:0;min-height:0;overflow:hidden}
 #viz3dCanvas canvas{max-width:100%;max-height:100%}
-.viz3d-bgpick .chev{margin-left:5px}
+/* Контурная стрелка остаётся читаемой при дробном масштабе дисплея. */
+.viz3d-bgpick>button,.hint-pill .hint-toggle{display:inline-flex;align-items:center;justify-content:center;
+  gap:8px;white-space:nowrap;padding-inline:13px}
+.qx-chevron{display:block;flex:none;width:15px;height:15px;fill:none;stroke:currentColor;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s ease}
+[aria-expanded="true"]>.qx-chevron{transform:rotate(180deg)}
+@media(max-width:360px),(max-width:584px) and (orientation:landscape){
+  .viz3d-bgpick>button{gap:4px}
+}
 @media(max-width:1160px) and (min-width:901px){
   .viz3d-toolbar{max-width:53%;top:10px;left:10px}
   .viz3d-toolbar button{padding:6px 8px}
@@ -1671,14 +1675,13 @@ select,.field input,.field .val{font-variant-numeric:tabular-nums}
   .viz3d-readout{grid-row:3;font-size:12px;line-height:1.44;padding:7px 12px;border-top:1px solid var(--border);column-gap:12px}
   .viz3d-status{font-size:inherit}
   #page-3d .viz3d-sidebar{padding-top:14px}
-  .viz3d-bgmenu{min-width:181px}
+  .viz3d-bgmenu{min-width:181px;right:0;left:auto}
   .hint-pill{display:none}
 }
 @media(max-width:540px){
   .viz3d-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   .viz3d-toolbar button{min-width:0;font-size:12px;padding:6px 3px}
   .viz3d-bgpick>button{width:100%}
-  .viz3d-bgmenu{right:0;left:auto}
   .viz3d-bgmenu button{padding:7px}
   .brand h1{font-size:13px}
   .status{font-size:11px;gap:6px}
@@ -1853,26 +1856,46 @@ label.settings-row-label,.color-field input,.toggle-row label{cursor:pointer}
 #page-3d.flight-mode #wiringOptions{margin-bottom:0}
 #flightMeter .flight-fields span{color:var(--text-primary);opacity:.83}
 
-/* Профиль помещается в углу свободного вида, не перекрывая подписи узлов. */
+/* Быстрые команды и профиль качества. Меню рисуется тем же шрифтом, что и панель. */
 .qx-scene-strip{position:absolute;left:16px;bottom:16px;z-index:5;display:flex;gap:6px;
   align-items:stretch;font:650 13px/1.2 'Manrope','Segoe UI',sans-serif;color:var(--text-primary)}
 .qx-scene-strip[hidden],#page-3d.wiring-mode .qx-scene-strip{display:none}
 .qx-scene-strip[inert]{opacity:.55}
-.qx-scene-strip > *{display:flex;align-items:center;justify-content:center;gap:9px;position:relative;
+.qx-scene-strip>button{display:flex;align-items:center;justify-content:center;gap:9px;position:relative;
   border:1px solid var(--border-strong);border-radius:8px;background:var(--overlay-bg);height:38px;
-  color:inherit;padding:0 11px;cursor:pointer;box-sizing:border-box}
-.qx-scene-strip svg{width:16px;height:16px;color:var(--amber);flex:none}
-.qx-scene-level svg:last-child{width:11px;height:9px;color:var(--text-dim)}
-.qx-scene-strip button{width:38px;padding:0}
-.qx-scene-strip button svg{width:20px;height:20px;color:inherit}
-.qx-scene-strip button[aria-busy]{cursor:progress;color:var(--amber)}
-.qx-scene-strip > :hover{border-color:var(--amber);color:var(--amber)}
-.qx-scene-strip > :focus-within{outline:2px solid var(--amber);outline-offset:2px}
-#qualityPreset3d{position:absolute;inset:0;width:100%;height:100%;opacity:0;
-  margin:0;padding:0;cursor:pointer;font-size:16px;z-index:1}
+  font:inherit;white-space:nowrap;color:inherit;padding:0;cursor:pointer;box-sizing:border-box}
+.qx-scene-strip>button:not(.qx-scene-level){width:38px}
+.qx-scene-strip>button:not(.qx-scene-level) svg{width:20px;height:20px}
+.qx-scene-strip>.qx-scene-level{padding-inline:11px}
+.qx-level-icon{width:16px;height:16px;color:var(--amber);flex:none}
+.qx-scene-strip>button[aria-busy]{cursor:progress;color:var(--amber)}
+.qx-scene-strip>button:is(:hover,[aria-expanded="true"]){border-color:var(--amber);color:var(--amber)}
+.qx-scene-strip>button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 #qxFrameSize{font-size:12px;font-weight:550;font-variant-numeric:tabular-nums;
   color:var(--text-dim);padding-left:9px;border-left:1px solid var(--border-strong)}
 #qxFrameSize:empty{display:none}
+#qxQualityList{position:fixed;inset:auto;margin:0;padding:5px;box-sizing:border-box;z-index:11;
+  background:var(--bg-panel);border:1px solid var(--border-strong);border-radius:10px;
+  font:650 13px/1.25 'Manrope','Segoe UI',sans-serif;color:var(--text-primary);
+  box-shadow:0 6px 22px var(--shadow-soft);overflow-y:auto;overscroll-behavior:contain}
+#qxQualityList[hidden]{display:none}
+#qxQualityList [role="option"]{display:grid;grid-template-columns:16px 1fr auto;align-items:center;
+  gap:9px;min-height:38px;padding:7px 10px;border-radius:6px;cursor:pointer;white-space:nowrap}
+#qxQualityList [role="option"]+div{margin-top:2px}
+#qxQualityList svg{width:16px;height:16px;stroke:currentColor;stroke-width:2;fill:none;
+  stroke-linecap:round;stroke-linejoin:round;visibility:hidden}
+#qxQualityList small{font-size:12px;font-weight:550;color:var(--text-dim)}
+#qxQualityList [aria-selected="true"]{background:rgba(var(--amber-rgb),.12);color:var(--amber)}
+#qxQualityList [aria-selected="true"] svg{visibility:visible}
+#qxQualityList [aria-selected="true"] small{color:inherit}
+#qxQualityList [role="option"]:hover{background:rgba(var(--amber-rgb),.17)}
+#qxQualityList [role="option"]:focus-visible{outline:2px solid var(--amber);outline-offset:-2px}
+@media(pointer:coarse){#qxQualityList [role="option"]{min-height:44px}}
+@media(max-height:440px){#qxQualityList [role="option"]{min-height:33px;padding-block:5px}}
+@media(forced-colors:active){
+  #qxQualityList [aria-selected="true"]{outline:1px solid SelectedItem}
+  #qxQualityList [role="option"]:focus-visible{outline:2px solid Highlight}
+}
 .qx-presets{min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
   border:0;padding:0;margin:4px 0 11px}
 .qx-presets legend{font-size:13px;font-weight:600;color:var(--text-dim);padding:0 0 10px}
@@ -1888,8 +1911,9 @@ label.settings-row-label,.color-field input,.toggle-row label{cursor:pointer}
 .qx-quality-hint{min-height:3em}
 @media (max-width:1100px),(max-height:650px){
   .qx-scene-strip{grid-column:1 / 2;grid-row:2 / 3;bottom:9px;left:9px;font-size:12px}
-  .qx-scene-strip>*{height:35px;gap:6px;padding-inline:9px}
-  .qx-scene-strip button{width:35px}
+  .qx-scene-strip>button{height:35px;gap:6px}
+  .qx-scene-strip>.qx-scene-level{padding-inline:9px}
+  .qx-scene-strip>button:not(.qx-scene-level){width:35px}
   #qxFrameSize{font-size:11px}
 }
 @media(max-width:650px),(max-height:500px){#qxFrameSize{display:none}}

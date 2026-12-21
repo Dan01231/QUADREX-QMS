@@ -66,7 +66,7 @@ try{
   // ---- 1) опись
   R.inventory = await p.evaluate(PAGES => { const r = {}; const cnt = (root, sel) => root.querySelectorAll(sel).length;
     for(const id of PAGES.concat(['__global'])){ const root = id === '__global' ? document.body : document.getElementById(id); if(!root) continue;
-      r[id] = {buttons: cnt(root, 'button'), checkboxes: cnt(root, 'input[type=checkbox], input[type=radio]'), fields: cnt(root, 'input[type=number], input[type=text], input:not([type]), textarea, input[type=range]'), selects: cnt(root, 'select')}; }
+      r[id] = {buttons: cnt(root, 'button'), checkboxes: cnt(root, 'input[type=checkbox], input[type=radio]'), fields: cnt(root, 'input[type=number], input[type=text], input:not([type]), textarea, input[type=range]'), selects: cnt(root, 'select, #qualityPreset3d')}; }
     return r; }, PAGES);
 
   // ---- 2) кнопки и флажки
@@ -112,6 +112,10 @@ try{
       await p.waitForTimeout(b.id === 'runBtn' || b.id === 'runSwarmBtn' ? 2500 : 220); await frames(2);
       rec.mutations = await p.evaluate(() => { const n = window.__qxMut; if(window.__qxObs) window.__qxObs.disconnect(); return n; });
       rec.download = downloads > d0; rec.chooser = choosers > c0;
+      if(b.id==='qualityPreset3d' && rec.result==='ok'){
+        await p.waitForSelector('#qxQualityList [aria-selected="true"]', {state:'visible'});
+        await p.keyboard.press('Escape');
+      }
       rec.closed = await cleanup(pageId);
       /* флажок возвращается в исходное положение повторным нажатием */
       if(rec.result === 'ok' && (b.type === 'checkbox')){ try{ const now = await p.evaluate(key => { const e = document.querySelector('[data-qxui="' + key + '"]'); return e ? e.checked : null; }, b.key);
@@ -171,17 +175,36 @@ try{
   const selectsOn = async (pageId, tag) => {
     await openPage(pageId);
     const sels = await p.evaluate(({pageId, tag}) => { const pg = document.getElementById(pageId), out = []; let n = 0; for(const e of document.querySelectorAll('[data-qxs]')) e.removeAttribute('data-qxs');
-      for(const e of pg.querySelectorAll('select')){ const key = 's-' + pageId + '-' + tag + '-' + (n++); e.setAttribute('data-qxs', key); out.push({key, id: e.id || '', shown: e.offsetParent !== null, disabled: e.disabled, options: [...e.options].map(o => o.value), value: e.value}); }
+      for(const e of pg.querySelectorAll('select, #qualityPreset3d')){
+        const key = 's-' + pageId + '-' + tag + '-' + (n++);
+        e.setAttribute('data-qxs', key);
+        const options = e.id === 'qualityPreset3d'
+          ? [...document.querySelectorAll('#qxQualityList [role=option]')].map(o => o.dataset.quality)
+          : [...e.options].map(o => o.value);
+        out.push({key, id: e.id || '', shown: e.offsetParent !== null, disabled: e.disabled, options, value: e.value});
+      }
       return out; }, {pageId, tag});
     for(const s of sels){
       const rec = {page: pageId, state: tag, id: s.id, options: s.options.length}; if(!s.shown || s.disabled){ rec.result = s.disabled ? 'disabled' : 'hidden'; R.selects.push(rec); continue; }
       where = 'select ' + pageId + ' #' + s.id; const e0 = errors.length; rec.leaks = [];
       const slow = pageId === 'page-3d' || s.id === 'reactionSet' || s.id === 'p_lang';
+      if(s.id==='qualityPreset3d'){
+        // После выбора азота остаётся открытым осмотр пролёта иона.
+        // Панель всей сборки доступна после выхода через заголовок узла.
+        if(await p.locator('#wiringTitle').isVisible())await p.click('#wiringTitle');
+        await p.waitForSelector('#qualityPreset3d:enabled', {state:'visible'});
+      }
       for(const v of s.options.slice(0, 16).concat([s.value])){
-        await p.evaluate(({key, v}) => { const e = document.querySelector('[data-qxs="' + key + '"]'); if(!e) return; e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); if(e.id === 'p_lang') window.__qxUiLang = v; }, {key: s.key, v});
+        if(s.id==='qualityPreset3d'){
+          await p.click('#qualityPreset3d[aria-expanded="false"]');
+          await p.click('#qxQualityList [data-quality="'+v+'"]');
+          await p.waitForSelector('#qxQualityList', {state:'hidden'});
+        }else await p.evaluate(({key, v}) => { const e = document.querySelector('[data-qxs="' + key + '"]'); if(!e) return; e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); if(e.id === 'p_lang') window.__qxUiLang = v; }, {key: s.key, v});
         if(['inletModuleSelect','reactionSet','sample3d'].includes(s.id))await p.evaluate(()=>window.__qxSceneReady);
         if(s.id==='qualityPreset3d'){
           await p.evaluate(()=>window.__qxSceneReady);
+          if(await p.locator('#qxQualityList [aria-selected="true"]').getAttribute('data-quality')!==v)
+            throw new Error('Неверный режим в списке качества: '+v);
           await p.waitForFunction(level=>window._qx3d?.qualityState?.()?.mode===level&&
             window._qx3d?.environmentState?.()?.frames>0&&!qxScenePending,v,{timeout:180000});
         }
