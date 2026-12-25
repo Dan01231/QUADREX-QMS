@@ -30,13 +30,13 @@ ShowInstDetails show
 !define MUI_ICON "${QX_ICON}"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Установка QUADREX-QMS"
-!define MUI_WELCOMEPAGE_TEXT "Мастер установит два файла. Quadrex.html открывает симулятор, а Quadrex.pdf содержит научный отчёт.$\r$\n$\r$\nДля работы с моделью нужен браузер с поддержкой WebGL. Интернет для запуска не требуется.$\r$\n$\r$\nЕсли программа уже установлена, выберите для новой версии другую пустую папку."
+!define MUI_WELCOMEPAGE_TEXT "Мастер установит симулятор Quadrex.html и научный отчёт Quadrex.pdf.$\r$\n$\r$\nДля работы с моделью нужен браузер с поддержкой WebGL. Интернет для запуска не требуется.$\r$\n$\r$\nЕсли программа уже установлена, выберите для новой версии другую пустую папку."
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE CheckDirectory
 !define MUI_DIRECTORYPAGE_TEXT_TOP "Выберите пустую или новую папку. Существующие файлы сохранятся без изменений."
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TEXT "Для запуска откройте Quadrex.html в браузере. Научный отчёт находится в той же папке.$\r$\n$\r$\nЧтобы удалить эту переносимую копию, удалите её папку и созданный ярлык."
+!define MUI_FINISHPAGE_TEXT "Откройте Quadrex.html в браузере. Отчёт лежит в той же папке.$\r$\n$\r$\nЕсли вы создадите ярлык, мастер сохранит рядом с программой его значок quadrex.ico.$\r$\n$\r$\nЧтобы удалить эту переносимую копию, удалите её папку и созданный ярлык."
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_NOTCHECKED
 !define MUI_FINISHPAGE_RUN_TEXT "Создать ярлык на рабочем столе"
@@ -82,12 +82,23 @@ SectionEnd
 
 Function AddShortcut
   SetShellVarContext current
-  IfFileExists "$DESKTOP\QUADREX-QMS.lnk" present
-  CreateShortCut "$DESKTOP\QUADREX-QMS.lnk" "$INSTDIR\Quadrex.html"
-  IfErrors 0 finish
-    MessageBox MB_OK "Откройте Quadrex.html вручную. Не удалось создать ярлык."
+  IfFileExists "$DESKTOP\QUADREX-QMS.lnk" 0 create
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Ярлык QUADREX-QMS уже есть на рабочем столе.$\r$\nЗаменить его ярлыком для этой копии программы?" /SD IDNO IDNO finish
+  create:
+    ; Значок нужен только при создании ярлыка. Он останется доступен после удаления установщика.
+    ClearErrors
+    SetOutPath "$INSTDIR"
+    IfErrors failed
+    IfFileExists "$INSTDIR\quadrex.ico" failed
+    SetOverwrite off
+    File /oname=quadrex.ico "${QX_ICON}"
+    IfErrors failed
+    CreateShortCut "$DESKTOP\QUADREX-QMS.lnk" "$INSTDIR\Quadrex.html" "" "$INSTDIR\quadrex.ico" 0 SW_SHOWNORMAL "" "QUADREX-QMS — виртуальный масс-спектрометр"
+    IfErrors failed
+    ; Обновляем только этот ярлык, в том числе при замене старого значка браузера.
+    System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$DESKTOP\QUADREX-QMS.lnk", p 0)'
     Goto finish
-  present:
-    MessageBox MB_OK "Имеющийся ярлык остался без изменений."
+  failed:
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Не удалось создать ярлык. Для запуска откройте Quadrex.html в папке программы." /SD IDOK
   finish:
 FunctionEnd
