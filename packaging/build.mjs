@@ -13,7 +13,7 @@ const manifest = JSON.parse(readFileSync(new URL('./release.json', import.meta.u
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const args = process.argv.slice(2);
-if (!args.length) throw Error('Укажите PDF научного отчёта этой версии.');
+if (!args.length) throw Error('Укажите PDF научного отчёта этой версии. Требуются Python 3.10+, .NET Framework 4.8 и NSIS 3.13.');
 const pdf = resolve(args[0]);
 const compiler = args[1] ? resolve(args[1]) : 'makensis';
 const release = join(root, 'dist', 'windows');
@@ -29,7 +29,14 @@ const html = join(root, 'dist', 'control_panel.html');
 assert.equal(digest(html), manifest.app, 'Приложение отличается от опубликованного');
 mkdirSync(dir, {recursive:true});
 copyFileSync(pdf, join(dir, 'Quadrex.pdf'));
-copyFileSync(html, join(dir, 'Quadrex.html'));
+// Отдельное окно Windows со встроенным неизменённым автономным приложением.
+const winDir = join(release, 'Windows');
+execFileSync(process.env.PYTHON || 'python', ['-B', join(root,'packaging','windows','build.py'),
+  winDir, html, join(root,'desktop','quadrex.ico'), version, '--cache',
+  process.env.QX_NUGET_CACHE || join(root, 'dist', 'nuget')], options);
+const installed = join(winDir, 'QUADREX-QMS.exe');
+assert.equal(digest(installed), manifest.windows, 'Не совпала контрольная сумма приложения для Windows');
+assert.ok(readFileSync(installed).includes(readFileSync(html)), 'В EXE не найдена автономная модель');
 execFileSync(compiler, ['/V2', '/INPUTCHARSET', 'UTF8', '/DVERSION='+version,
   '/DRELEASE='+release, join(root, 'packaging', 'installer.nsi')], options);
 const produced = digest(exe);

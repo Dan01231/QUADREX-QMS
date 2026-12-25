@@ -30,17 +30,21 @@ ShowInstDetails show
 !define MUI_ICON "${QX_ICON}"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Установка QUADREX-QMS"
-!define MUI_WELCOMEPAGE_TEXT "Мастер установит симулятор Quadrex.html и научный отчёт Quadrex.pdf.$\r$\n$\r$\nДля работы с моделью нужен браузер с поддержкой WebGL. Интернет для запуска не требуется.$\r$\n$\r$\nЕсли программа уже установлена, выберите для новой версии другую пустую папку."
+!define MUI_WELCOMEPAGE_TEXT "Мастер установит приложение QUADREX-QMS и научный отчёт в PDF.$\r$\n$\r$\nДля работы нужен Microsoft Edge WebView2 Runtime. Модель и расчёты доступны без интернета.$\r$\n$\r$\nЕсли у вас уже есть другая копия, выберите для установки новую пустую папку."
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE CheckDirectory
 !define MUI_DIRECTORYPAGE_TEXT_TOP "Выберите пустую или новую папку. Существующие файлы сохранятся без изменений."
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TEXT "Откройте Quadrex.html в браузере. Отчёт лежит в той же папке.$\r$\n$\r$\nЕсли вы создадите ярлык, мастер сохранит рядом с программой его значок quadrex.ico.$\r$\n$\r$\nЧтобы удалить эту переносимую копию, удалите её папку и созданный ярлык."
+!define MUI_FINISHPAGE_TEXT "Запускайте QUADREX-QMS.exe или воспользуйтесь ярлыком. Рядом с программой находятся отчёт Quadrex.pdf и папка WebView2.$\r$\n$\r$\nДля удаления закройте программу и удалите её папку и ярлык."
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_NOTCHECKED
 !define MUI_FINISHPAGE_RUN_TEXT "Создать ярлык на рабочем столе"
 !define MUI_FINISHPAGE_RUN_FUNCTION AddShortcut
+!define MUI_FINISHPAGE_SHOWREADME
+!define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
+!define MUI_FINISHPAGE_SHOWREADME_TEXT "Открыть QUADREX-QMS"
+!define MUI_FINISHPAGE_SHOWREADME_FUNCTION StartQuadrex
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_LANGUAGE "Russian"
 
@@ -73,8 +77,20 @@ Section "QUADREX-QMS"
   Call CheckDirectory
   SetOverwrite off
   SetOutPath "$INSTDIR"
-  File "${RELEASE}\Quadrex\Quadrex.html"
+  File "${RELEASE}\Windows\QUADREX-QMS.exe"
   File "${RELEASE}\Quadrex\Quadrex.pdf"
+  SetOutPath "$INSTDIR\WebView2"
+  File "${RELEASE}\Windows\WebView2\Microsoft.Web.WebView2.Core.dll"
+  File "${RELEASE}\Windows\WebView2\Microsoft.Web.WebView2.WinForms.dll"
+  File "${RELEASE}\Windows\WebView2\LICENSE.txt"
+  File "${RELEASE}\Windows\WebView2\NOTICE.txt"
+  SetOutPath "$INSTDIR\WebView2\x86"
+  File "${RELEASE}\Windows\WebView2\x86\WebView2Loader.dll"
+  SetOutPath "$INSTDIR\WebView2\x64"
+  File "${RELEASE}\Windows\WebView2\x64\WebView2Loader.dll"
+  SetOutPath "$INSTDIR\WebView2\arm64"
+  File "${RELEASE}\Windows\WebView2\arm64\WebView2Loader.dll"
+  SetOutPath "$INSTDIR"
   IfErrors 0 +3
     SetErrorLevel 4
     Abort "Не удалось распаковать комплект."
@@ -85,20 +101,21 @@ Function AddShortcut
   IfFileExists "$DESKTOP\QUADREX-QMS.lnk" 0 create
     MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Ярлык QUADREX-QMS уже есть на рабочем столе.$\r$\nЗаменить его ярлыком для этой копии программы?" /SD IDNO IDNO finish
   create:
-    ; Значок нужен только при создании ярлыка. Он останется доступен после удаления установщика.
     ClearErrors
     SetOutPath "$INSTDIR"
+    CreateShortCut "$DESKTOP\QUADREX-QMS.lnk" "$INSTDIR\QUADREX-QMS.exe" "" "$INSTDIR\QUADREX-QMS.exe" 0 SW_SHOWNORMAL "" "QUADREX-QMS — виртуальный масс-спектрометр"
     IfErrors failed
-    IfFileExists "$INSTDIR\quadrex.ico" failed
-    SetOverwrite off
-    File /oname=quadrex.ico "${QX_ICON}"
-    IfErrors failed
-    CreateShortCut "$DESKTOP\QUADREX-QMS.lnk" "$INSTDIR\Quadrex.html" "" "$INSTDIR\quadrex.ico" 0 SW_SHOWNORMAL "" "QUADREX-QMS — виртуальный масс-спектрометр"
-    IfErrors failed
-    ; Обновляем только этот ярлык, в том числе при замене старого значка браузера.
     System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$DESKTOP\QUADREX-QMS.lnk", p 0)'
     Goto finish
   failed:
-    MessageBox MB_OK|MB_ICONEXCLAMATION "Не удалось создать ярлык. Для запуска откройте Quadrex.html в папке программы." /SD IDOK
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Не удалось создать ярлык. Для запуска откройте QUADREX-QMS.exe в папке программы." /SD IDOK
   finish:
+FunctionEnd
+
+Function StartQuadrex
+  ClearErrors
+  SetOutPath "$INSTDIR"
+  Exec '"$INSTDIR\QUADREX-QMS.exe"'
+  IfErrors 0 +2
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Не удалось открыть приложение. Запустите QUADREX-QMS.exe в папке программы." /SD IDOK
 FunctionEnd

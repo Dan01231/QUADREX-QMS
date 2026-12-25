@@ -3,7 +3,9 @@
   "source": "fb86612adf09a474f3bf58583b23c4de8989f462f79a90eb39369bd56504d042",
   "app": "0d74965fef58abe375aea4d31a92f672664707c0b9c73f8fb02f066a2b1fbcae",
   "report": "889e73b175a1e0676ba6889f74f4a047c8d61df68ec180a4c46fd283e057228e",
-  "installer": "5af6ea6e6fbb66b4b0d0a653e223f7341ee9e51c1409f5ae97db84412cc8469e",
+  "installer": "5c9828c283d52efe4724abae6f7383dbf2f92cf11c7880059ab4a10ddff07fff",
   "compiler": "NSIS 3.13 (Windows, Unicode)",
-  "compilerPackageSHA256": "db9a1038bbc0e53fef24f423fd609979bd578e942f1be1198db186d1c42652a3"
+  "compilerPackageSHA256": "db9a1038bbc0e53fef24f423fd609979bd578e942f1be1198db186d1c42652a3",
+  "windows": "0ba58bff4d2117b620ccd3e6a8373ebe55a81d23a1a93c5e6b40771eaa73aa17",
+  "webview2sdk": "1.0.4402.50"
 }
