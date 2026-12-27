@@ -195,46 +195,33 @@ const SELF_TESTS = [
     stCheck(t, "Сеанс схемы 2: номер ступени не переносится повторно", "24", migrateSessionFields({ionEnergy:"24"}, 2).ionEnergy, 0);
     stCheck(t, "Сеанс схемы 2: цвет стержней не переносится на провода фаз", true, migrateSessionFields({p_colorA:"#d8b45a", p_colorB:"#c9a447", scanFrac:"90"}, 2).p_colorA === undefined, 0);
    }},
-  {name:"Возвратные линии технологической схемы",
-   goal:"Проверить пунктирный возврат в реактор: он должен появляться только там, где частица правой колонки действительно расходуется в реакции, иметь неиспорченные скругления, не пересекаться с соседями и участвовать в подсветке прохода.",
-   method:"Разметка renderFlowDiagram разбирается как текст. Число возвратов в каждой встроенной системе сверяется с ручным разбором её уравнений: у четырёх одиночных прогонов ионизации возврата нет вовсе, у «Cu и TiO₂» (расходуется TiO⁺), «Fe²⁺/Ce⁴⁺» (интермедиат) и осаждения AgCl (растворение) — один, у этерификации — два (обратный гидролиз расходует и эфир, и воду). Из каждого пути извлекаются все числа команд M/H/A/V: четыре прямых участка обязаны быть не короче радиуса скругления 6 px (иначе дуга вырождается), у всех трёх дуг радиусы 6 6 и флаги 0 0 1 — обход по часовой стрелке. Непересечение проверяется правилом расстановки: чем выше блок, тем глубже его дорожка и тем правее коридор. Ступень 5 (подсветка возврата при демонстрации), бегущие точки трубы 4, стрелки и подпись-легенда обязаны присутствовать тогда и только тогда, когда возвраты есть.",
+  {name:"Реакции и анализ пробы",
+   goal:"Проверить, что реагенты и продукты показаны в химической схеме. После детектора передаётся сигнал. Обратимость определяется только уравнениями реакции.",
+   method:"Число строк, двойных стрелок и веществ сверяется со стехиометрией встроенных систем. Дополнительно проверяются стыковка промежуточного комплекса, коэффициенты, порядок узлов и вывод пользовательских названий.",
    run:(t)=>{
-    const expect = {fe_ce_redox:1, ag_cl_precipitation:1, esterification:2, fe_ionization:0,
-      n2_ionization:0, c_ionization:0, au_ionization:0, cu_tio2_overlap:1};
-    let badRun = 0, badArc = 0, badOrder = 0, badStage = 0, minRun = Infinity;
-    Object.keys(expect).forEach(key=>{
-      const sys = REACTION_DB[key];
-      if(!sys) return;                                   // системы могли быть переопределены сеансом
-      const svg = renderFlowDiagram(sys);
-      const ds = [...svg.matchAll(/<path class="flow-recycle" d="([^"]+)"/g)].map(m=>m[1]);
-      stCheck(t, `Возвратов в системе «${key}»`, expect[key], ds.length, 0);
-      const cnt = rx => (svg.match(rx) || []).length;
-      // ступень 5, точки, стрелки и легенда — ровно по числу возвратов (легенда одна на схему)
-      if(cnt(/data-flow-stage="5"/g) !== (ds.length ? 1 : 0)
-        || cnt(/data-flow-pipe="4"/g) !== ds.length
-        || cnt(/class="flow-recycle-arrow"/g) !== ds.length
-        || cnt(/class="flow-recycle-label"/g) !== (ds.length ? 1 : 0)) badStage++;
-      let prevLane = Infinity, prevCorr = Infinity;
-      ds.forEach(d=>{
-        const n = (d.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
-        // M x y H x A rx ry rot laf sf x y V y A ... H x A ... V y — ровно 27 чисел
-        if(n.length !== 27){ badArc++; return; }
-        [n[3],n[4],n[5],n[6],n[7], n[11],n[12],n[13],n[14],n[15], n[19],n[20],n[21],n[22],n[23]]
-          .forEach((v,i)=>{ if(v !== [6,6,0,0,1][i%5]) badArc++; });
-        // прямые участки: до коридора, спуск на дорожку, ход по дорожке, подъём в донце реактора
-        [n[2]-n[0], n[10]-n[9], n[16]-n[18], n[25]-n[26]].forEach(len=>{
-          if(!(len >= 6)) badRun++;
-          if(len < minRun) minRun = len;
-        });
-        if(!(n[10] < prevLane && n[8] < prevCorr)) badOrder++;
-        prevLane = n[10]; prevCorr = n[8];
-      });
-    });
-    stCheck(t, "Прямых участков короче радиуса скругления", 0, badRun, 0);
-    stCheck(t, `Самый короткий прямой участок — ${stFmt(minRun)} px ≥ 6 px`, true, minRun >= 6, 0);
-    stCheck(t, "Дуг с неверным радиусом или направлением обхода", 0, badArc, 0);
-    stCheck(t, "Нарушений правила «выше блок → глубже дорожка»", 0, badOrder, 0);
-    stCheck(t, "Систем с рассогласованием ступени 5, точек, стрелок и легенды", 0, badStage, 0);
+    const expected={fe_ce_redox:[1,1,5],ag_cl_precipitation:[1,1,3],esterification:[1,1,4],
+      fe_ionization:[1,0,2],n2_ionization:[1,0,2],c_ionization:[1,0,2],au_ionization:[1,0,2],cu_tio2_overlap:[3,0,8],benzoic_desorption:[1,0,2]};
+    const panel=document.createElement('div');
+    for(const [id,[rows,rev,num]] of Object.entries(expected)){
+      const sys=REACTION_DB[id];
+      if(!sys)continue;
+      panel.innerHTML=renderFlowDiagram(sys);
+      const count=selector=>panel.querySelectorAll(selector).length;
+      stCheck(t,'Уравнений в системе «'+id+'»',rows,count('.qf-reaction'),0);
+      stCheck(t,'Обратимых стадий в «'+id+'»',rev,window.QXFlow.stages(sys).filter(s=>s.both).length,0);
+      stCheck(t,'Частиц с учётом повторений в «'+id+'»',num,count('.qf-symbol'),0);
+      stCheck(t,'Возврат из детектора в «'+id+'» отсутствует',0,count('.flow-recycle'),0);
+      stCheck(t,'Раздельные реакция и анализ в «'+id+'»',1,count('.qf-chemistry + .qf-measure'),0);
+      if(count('.qf-line')){
+        stCheck(t,'Последовательность ионного тракта в «'+id+'»',1,count('.qf-device + svg + [data-qf-view="flight"] + svg + [data-qf-view="detector"] + .qf-signal + .qf-device'),0);
+      }else stCheck(t,'Пояснение при отсутствии ввода для «'+id+'»',1,count('.qf-info'),0);
+    }
+    const sys={species:{X:{display:'<b>X</b>'},Y:{display:'Y'}},reactions:[
+      {reactants:{X:2},products:{Y:1}},{reactants:{Y:1},products:{X:1}}]};
+    panel.innerHTML=renderFlowDiagram(sys);
+    stCheck(t,'Сохранён коэффициент 2',true,panel.querySelector('.qf-symbol').textContent.startsWith('2'),0);
+    stCheck(t,'Название выведено как текст',0,panel.querySelectorAll('.qf-symbol b').length,0);
+    stCheck(t,'Разные коэффициенты не дают обратимой стадии',0,window.QXFlow.stages(sys).filter(s=>s.both).length,0);
    }}
 ];
 let lastSelfTestReport = null;

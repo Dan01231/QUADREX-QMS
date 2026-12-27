@@ -24,7 +24,10 @@ window.QXSampleUI={program:null,saved:new Map(),root:null,
  if(none){const cap=document.getElementById('bcModeCaption');if(cap)cap.textContent=(en?'No sample inlet applies to the selected reaction. ':'Для выбранной реакции ввод пробы не применим. ')+(en?'':this.sample()?.why||'Не заданы свойства пробы для выбора ввода.');
   for(const el of document.querySelectorAll('[data-only-inlet]')){el.hidden=true;if('inert'in el)el.inert=true;}}
  for(const id of ['sampleProgramLabel','sampleProgram','sampleProgramWrap','sampleRouting','sampleThermalState']){const e=document.getElementById(id);if(e)e.hidden=none||QXInlets.mode==='D';}
- this.updateAdmission();},
+ this.updateAdmission();
+ const key=this.key()+'/'+(none?'none':'ok');
+ if(key!==this._flowKey){this._flowKey=key;window.QXFlow?.inletChanged();}
+ },
  updateAdmission(){
    // Пустой тракт можно просчитать, но впрыск без пробы не изображаем.
    this.admission='';

@@ -105,7 +105,8 @@ function downloadCanvasAsPng(canvasId, filename) {
   const tempCanvas = document.createElement('canvas');
   tempCanvas.width = canvas.width;
   const ratio=canvas.width/Math.max(1,canvas.getBoundingClientRect().width);
-  const legend=a?.series?.filter(s=>s.label).map(s=>({label:String(s.label),color:s.color,dash:s.dash||[]}))||[];
+  let legend=a?.series?.filter(s=>s.label).map(s=>({label:String(s.label),color:s.color,dash:s.dash||[]}))||[];
+  if(window.QXResults)legend=window.QXResults.pngLegend(canvasId,legend);
   const measure=tempCanvas.getContext('2d');measure.font=`${13*ratio}px Arial`;
   const rows=[];let row=[],used=0;const available=tempCanvas.width-48*ratio;
   for(const item of legend){let label=item.label;while(measure.measureText(label).width>available-54*ratio&&label.length>3)label=label.slice(0,-2)+'…';const width=measure.measureText(label).width+54*ratio;if(row.length&&used+width>available){rows.push(row);row=[];used=0;}row.push({...item,label,width});used+=width;}if(row.length)rows.push(row);
@@ -138,17 +139,20 @@ function downloadCanvasAsPng(canvasId, filename) {
   }
 }
 
-$("exportKineticsPngBtn").addEventListener("click", () => {
-  downloadCanvasAsPng("kineticsChart", `kinetics_${Date.now()}.png`);
-  showToast("График сохранен как PNG");
-});
-
-$("exportSpectrumPngBtn").addEventListener("click", () => {
-  flushSpectrumRedraw();
-  if(!lastComputationResult)return;
-  downloadCanvasAsPng("spectrumChart", `spectrum_${Date.now()}.png`);
-  showToast("Спектр сохранен как PNG");
-});
+for(const [button,id,prefix] of [
+  ['exportKineticsPngBtn','kineticsChart','kinetics'],
+  ['exportSpectrumPngBtn','spectrumChart','spectrum']
+]){
+  $(button).addEventListener('click',()=>window.QXResults.requestPng(id,()=>{
+    const en=window.I18N?.lang==='en';
+    try{
+      downloadCanvasAsPng(id,prefix+'_'+Date.now()+'.png');
+      showToast(en?'PNG ready':id==='kineticsChart'?'График сохранён в PNG':'Спектр сохранён в PNG');
+    }catch{
+      showToast(en?'Could not save the PNG.':'Не удалось сохранить PNG.','error');
+    }
+  }));
+}
 
 $("exportStabilityPngBtn").addEventListener("click", () => {
   downloadCanvasAsPng("stabilityChart", `stability_diagram_${Date.now()}.png`);

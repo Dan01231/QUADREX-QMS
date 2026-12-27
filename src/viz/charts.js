@@ -257,6 +257,7 @@ function redrawSpectrumOnlyUnchecked(){
   $("measuredResHint").textContent = resolutionHintText(scan);
   recordScan(lastComputationResult.log,scan,vacuum,electronics,scanFrac);
   paintSpectrumChart(mzAxis, spectrum, ions);
+  window.QXResults?.committed(lastComputationResult,true);
 }
 /* ИСПРАВЛЕНО: live-настройки (шумы, калибровка, шкала сканирования, энергия, давление)
    раньше звали redrawSpectrumOnly() на КАЖДОМ input — то есть на каждом пикселе движения
@@ -466,6 +467,8 @@ function chartTickValue(value,span,digits){
 function drawLineChart(canvas, series, xLabel, yLabel, vLine, fillArea, markers){
   series=Array.isArray(series)?series.filter(s=>s&&Array.isArray(s.data)).map(s=>Object.assign({},s,{data:s.data.map(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)?p:{x:NaN,y:NaN})})):[];
   canvas._lastArgs = {series, xLabel, yLabel, vLine, fillArea, markers};
+  const comparing=window.QXResults?.comparison(canvas.id);
+  if(comparing)series=window.QXResults.seriesFor(canvas.id,series);
   const su = setupCanvas(canvas);
   if(!su){ canvas._needsRedraw = true; return; } // вкладка скрыта — перерисуем при показе
   canvas._needsRedraw = false;
@@ -559,6 +562,8 @@ function drawLineChart(canvas, series, xLabel, yLabel, vLine, fillArea, markers)
     ctx.fillText(chartTickValue(xx,xMax-xMin,3),px,h-pad.b+8);
   }
 
+  // При увеличении линии и отметка отбора не должны выходить за оси.
+  ctx.save();ctx.beginPath();ctx.rect(pad.l,pad.t,plotW,plotH);ctx.clip();
   if(vLine){
     ctx.strokeStyle = displayColor(vLine.color); ctx.setLineDash([6,4]); ctx.lineWidth=1.5;
     ctx.beginPath(); ctx.moveTo(X(vLine.x), pad.t); ctx.lineTo(X(vLine.x), pad.t+plotH); ctx.stroke();
@@ -568,10 +573,14 @@ function drawLineChart(canvas, series, xLabel, yLabel, vLine, fillArea, markers)
   series.forEach(s=>{
     const runs=[];let run=[];for(const p of s.data){if(Number.isFinite(p.x)&&Number.isFinite(p.y)){run.push(p);}else if(run.length){runs.push(run);run=[];}}if(run.length)runs.push(run);
     for(const points of runs){
-      if(fillArea){ctx.beginPath();points.forEach((p,i)=>{const px=X(p.x),py=Y(p.y);if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);});ctx.lineTo(X(points.at(-1).x),Y(yMin));ctx.lineTo(X(points[0].x),Y(yMin));ctx.closePath();ctx.fillStyle=displayColor(s.color)+'22';ctx.fill();}
-      ctx.beginPath();points.forEach((p,i)=>{const px=X(p.x),py=Y(p.y);if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);});ctx.strokeStyle=displayColor(s.color);ctx.lineWidth=2;ctx.setLineDash(s.dash||[]);ctx.stroke();ctx.setLineDash([]);
+      if(fillArea&&!s.reference){ctx.beginPath();points.forEach((p,i)=>{const px=X(p.x),py=Y(p.y);if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);});ctx.lineTo(X(points.at(-1).x),Y(yMin));ctx.lineTo(X(points[0].x),Y(yMin));ctx.closePath();ctx.fillStyle=displayColor(s.color)+'22';ctx.fill();}
+      ctx.beginPath();points.forEach((p,i)=>{const px=X(p.x),py=Y(p.y);if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);});ctx.strokeStyle=displayColor(s.color);
+      ctx.lineWidth=s.reference?1.8:2;ctx.globalAlpha=s.reference ? .81 : 1;
+      ctx.setLineDash(s.dash||[]);ctx.lineDashOffset=s.dashOffset||0;ctx.stroke();ctx.lineDashOffset=0;ctx.setLineDash([]);ctx.globalAlpha=1;
     }
   });
+
+  ctx.restore();
 
   // маркеры пиков: пунктирная отбивка + подпись иона над его измеренной позицией m/z
   // (чередующаяся высота подписей, чтобы близкие пики не накладывались друг на друга)
@@ -620,8 +629,10 @@ function drawLineChart(canvas, series, xLabel, yLabel, vLine, fillArea, markers)
     ctx.setLineDash([]);
 
     const rows = [];
+    const hoverPairs=new Map();
     series.forEach(s=>{
       if(!s.data || !s.data.length) return;
+      if(comparing&&(hoverX<s.data[0].x||hoverX>s.data.at(-1).x))return;
       let nearest = s.data[0], minDist = Infinity;
       for(const p of s.data){ if(!Number.isFinite(p.x)||!Number.isFinite(p.y))continue;const dist = Math.abs(p.x-hoverX); if(dist<minDist){ minDist=dist; nearest=p; } }
       if(!Number.isFinite(minDist))return;
@@ -629,15 +640,23 @@ function drawLineChart(canvas, series, xLabel, yLabel, vLine, fillArea, markers)
       ctx.beginPath(); ctx.arc(cx, cy, 4, 0, 2*Math.PI);
       ctx.fillStyle = displayColor(s.color); ctx.fill();
       ctx.strokeStyle = cDeep; ctx.lineWidth = 1.5; ctx.stroke();
-      rows.push({color:displayColor(s.color), label:s.label||yLabel, value:nearest.y, x:nearest.x});
+      const item={color:displayColor(s.color),label:s.label||yLabel,value:nearest.y,x:nearest.x};
+      if(!comparing){rows.push(item);return;}
+      const row=hoverPairs.get(item.label)||{...item,value:null,old:null};
+      if(s.reference)row.old=nearest.y;
+      else{row.x=item.x;row.value=nearest.y;}
+      hoverPairs.set(item.label,row);
     });
 
+    if(comparing)rows.push(...hoverPairs.values());
     if(rows.length>0){
       /* Плашка значений: узкий холст может быть уже прежних постоянных 168px, а перенос
          «влево от визира» у правого края давал отрицательный boxX — плашка уезжала за
          холст. Ширина ограничена полем графика, положение зажато внутрь холста. */
-      const lineH = 16, boxH = 26+rows.length*lineH;
-      const boxW = Math.min(168, Math.max(120, w-pad.l-pad.r-8));
+      const lineH=16,maxRows=Math.max(1,Math.floor((h-pad.b-32)/lineH));
+      const shown=rows.slice(0,maxRows);
+      const boxH=26+shown.length*lineH;
+      const boxW=Math.min(comparing?244:168,Math.max(120,w-pad.l-pad.r-8));
       let boxX = px+12, boxY = pad.t+6;
       if(boxX+boxW > w-pad.r) boxX = px-12-boxW;
       boxX = Math.max(4, Math.min(boxX, w-boxW-4));
@@ -661,11 +680,14 @@ function drawLineChart(canvas, series, xLabel, yLabel, vLine, fillArea, markers)
       /* Заголовок плашки — имя оси без единицы: «время, с» → «время». Через __tr, иначе в
          английском режиме подпись оси читалась «time», а плашка над ней — «время». */
       ctx.fillText(`${__tr(xLabel.split(",")[0].trim())}=${rows[0].x.toFixed(4)}`, boxX+9, boxY+8);
-      rows.forEach((r,i)=>{
+      shown.forEach((r,i)=>{
         const ry = boxY+26+i*lineH;
         ctx.fillStyle = r.color; ctx.fillRect(boxX+9, ry+2, 8, 8);
         ctx.fillStyle = cPrimary; ctx.font = "10.5px 'JetBrains Mono', monospace";
-        ctx.fillText(`${r.label}: ${r.value.toFixed(4)}`, boxX+23, ry);
+        const val=n=>n==null?'—':n.toFixed(4);
+        const name=__tr(r.label);
+        const pair=val(r.value)+(comparing?' / '+val(r.old):'');
+        ctx.fillText(name+': '+pair,boxX+23,ry,boxW-28);
       });
     }
   }
@@ -854,6 +876,7 @@ function run(){
   $("statusBox").classList.remove("done", "stale");
   $("statusBox").classList.add("running");
   $("statusText").textContent = "расчёт...";
+  window.QXResults?.begin();
   $("exportCsvBtn").style.display = "none";
   if($("exportKineticsPngBtn")) $("exportKineticsPngBtn").style.display = "none";
   if($("exportSpectrumPngBtn")) $("exportSpectrumPngBtn").style.display = "none";
@@ -885,6 +908,7 @@ function markStale(){
   box.classList.remove("done");
   box.classList.add("stale");
   $("statusText").textContent = "параметры изменены";
+  window.QXResults?.stale();
 }
 (function bindStaleWatch(){
   const panel = document.querySelector(".sidebar");
@@ -926,20 +950,12 @@ function doRunComputationUnchecked(){
   const vacuum = computeVacuumEffects(pressureTorr, pathLengthCm);
   updateVacuumHint();
 
-  // Схема перерисовывается статичной, затем один раз проходит подсветка по цепочке.
-  // Анимация привязана к нажатию кнопки, а не к факту перерисовки узла.
+  // Публикуем обе части схемы после успешного расчёта.
   stopFlowDiagramSequence();
-  $("flowDiagram").innerHTML = renderFlowDiagram(sys);
-  runFlowDiagramSequence();
 
   const result = runReactorGeneric(sys, y0, tmax, extractApplied?text_:null, species, fraction, temperature, continuous, extractDuration);
-  if(result.stiff){
-    if(result.method === "rosenbrock"){
-      showToast("Жёсткая система: включён неявный метод Розенброка (L-устойчивый РК2) — локальная ошибка и положительность контролируются адаптивным шагом", "info");
-    } else {
-      showToast("Обнаружена жёсткая система — шаг интегрирования адаптивно уменьшен (РК4), накопление ошибки ограничено", "error");
-    }
-  }
+  // Принятые шаги и методы видны в подписи графика. Пробная отклонённая
+  // итерация сама по себе ещё не означает, что метод участвовал в решении.
   if(extractOn && !extractApplied){
     showToast(`Извлечение не выполнено: момент извлечения ${trimNum(text_)} с должен быть внутри интервала 0 … ${trimNum(tmax)} с`, "error");
   }
@@ -1015,6 +1031,7 @@ function doRunComputationUnchecked(){
   $("statusBox").classList.remove("running", "stale");
   $("statusBox").classList.add("done");
   $("statusText").textContent = "готово";
+  window.QXResults?.committed(lastComputationResult);
 }
 
 /* маркер конца файла — о его отсутствии сообщает полосой src/boot/error-guard.js */
@@ -1027,6 +1044,7 @@ function computationFailed(e){
   document.getElementById('statusBox').classList.remove('running','done');
   document.getElementById('statusText').textContent='ошибка расчёта';
   window.QXLastScientificLog=null;
+  window.QXResults?.failed();
   window.QXLastComputationError={message:String(e.message),stack:e.stack||null};
   const tr=s=>window.I18N?I18N.t(s):s;
   const message=/бюджет|budget/i.test(e.message)?'Вычислительный бюджет исчерпан. Результат не опубликован.':/шаг|step/i.test(e.message)?'Требуемая точность недостижима при допустимом шаге. Результат не опубликован.':'Расчёт остановлен: недопустимые параметры или численное состояние. Результат не опубликован.';

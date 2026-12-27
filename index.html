@@ -45,7 +45,7 @@
 
   <div class="page active" id="page-sim">
 
-  <div class="sidebar">
+  <div class="sidebar" id="simInputs" tabindex="-1">
 
     <div class="group">
       <div class="group-title">Химическая система</div>
@@ -170,36 +170,43 @@
 
 
     <div class="panel">
-      <div class="panel-head"><h2 id="title-flowDiagram">Технологическая схема</h2><span class="hint">реагенты → реактор → квадруполь → детектор → продукты</span></div>
-      <div id="flowDiagram" role="region" tabindex="0" aria-labelledby="title-flowDiagram"></div>
+      <div class="panel-head"><h2 id="title-flowDiagram">Химическая система</h2><span class="hint" id="reactionTemp"></span></div>
+      <div id="flowDiagram" role="region" aria-labelledby="title-flowDiagram"></div>
     </div>
 
     
 
-    <div class="panel">
+    <div class="panel result-panel" id="kineticsPanel">
       <div class="panel-head">
-        <h2 id="title-kineticsChart">Концентрации во времени</h2>
-        <div>
-          <button id="exportCsvBtn" class="export-btn" style="display:none;" title="Кинетика, условия расчёта, спектр, ионы и состав смеси"><svg class="btn-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10.9 4h2.2v6.3l3-3 1.55 1.55L12 14.5 6.35 8.85 7.9 7.3l3 3V4Z" fill="currentColor"/><path d="M5.2 19h13.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Скачать XLSX</button>
+        <h2 id="title-kineticsChart" tabindex="-1">Концентрации во времени</h2>
+        <div class="result-actions">
+          <button id="freezeRun" type="button" class="export-btn" aria-pressed="false" disabled><svg class="btn-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 4H16L15 11L18 14V16H6V14L9 11L8 4ZM12 16V21" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Зафиксировать результат</span></button>
+          <button id="exportCsvBtn" class="export-btn" style="display:none;" title="Кинетика, условия расчёта, спектр, ионы и состав смеси"><svg class="btn-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10.9 4h2.2v6.3l3-3 1.55 1.55L12 14.5 6.35 8.85 7.9 7.3l3 3V4Z" fill="currentColor"/><path d="M5.2 19h13.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span class="xls-action">Скачать </span>XLSX</button>
           <button id="exportKineticsPngBtn" class="export-btn" style="display:none; margin-left:6px;" title="Сохранить график как изображение"><svg class="btn-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10.9 4h2.2v6.3l3-3 1.55 1.55L12 14.5 6.35 8.85 7.9 7.3l3 3V4Z" fill="currentColor"/><path d="M5.2 19h13.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>PNG</button>
-          <span class="hint" style="margin-left:8px;">закон действующих масс, РК4</span>
+
         </div>
       </div>
+      <div class="calc-context">
+        <details id="solverDetails"><summary id="solverCaption"></summary><div id="stepDetails"></div></details>
+        <span id="pendingParams" role="status" hidden></span>
+      </div>
+      <div class="run-key" id="kineticsKey" hidden></div>
       <div class="chart-wrap"><canvas id="kineticsChart" role="img" aria-labelledby="title-kineticsChart"></canvas></div>
-      <div class="chart-nav-hint">Ctrl + колесо или щипок — приближение; протяжка — сдвиг; двойной щелчок — весь диапазон</div>
+      <div class="chart-nav-hint"><span class="mouse-instruction">Ctrl + колесо или щипок — приближение; протяжка — сдвиг; двойной щелчок — весь диапазон</span><span class="touch-instruction">Разведите пальцы, чтобы увеличить график. Коснитесь дважды, чтобы вернуть исходный масштаб.</span></div>
       <div class="legend" id="kineticsLegend"></div>
     </div>
 
     <div class="panel">
       <div class="panel-head">
-        <h2 id="title-spectrumChart">Масс-спектр (снимок квадруполя)</h2>
+        <h2 id="title-spectrumChart">Масс-спектр пробы</h2>
         <div>
           <button id="exportSpectrumPngBtn" class="export-btn" style="display:none;" title="Сохранить график как изображение"><svg class="btn-ico" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10.9 4h2.2v6.3l3-3 1.55 1.55L12 14.5 6.35 8.85 7.9 7.3l3 3V4Z" fill="currentColor"/><path d="M5.2 19h13.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>PNG</button>
           <span class="hint" style="margin-left:8px;">уравнения Матьё, развёртка m/z</span>
         </div>
       </div>
+      <div class="run-key" id="spectrumKey" hidden></div>
       <div class="chart-wrap"><canvas id="spectrumChart" role="img" aria-labelledby="title-spectrumChart"></canvas></div>
-      <div class="chart-nav-hint">Ctrl + колесо или щипок — приближение; протяжка — сдвиг; двойной щелчок — весь диапазон</div>
+      <div class="chart-nav-hint"><span class="mouse-instruction">Ctrl + колесо или щипок — приближение; протяжка — сдвиг; двойной щелчок — весь диапазон</span><span class="touch-instruction">Разведите пальцы, чтобы увеличить график. Коснитесь дважды, чтобы вернуть исходный масштаб.</span></div>
     </div>
 
     <div class="panel">
@@ -220,7 +227,7 @@
     </div>
 
     <div class="panel">
-      <div class="panel-head"><h2>Журнал операций (Лог)</h2></div>
+      <div class="panel-head"><h2>Журнал расчётов</h2></div>
       <div class="log" id="log">Настройте параметры слева и нажмите «Запустить симуляцию».</div>
     </div>
 
@@ -589,7 +596,7 @@ U = a·m·ω²·r₀² / (8·e), ω = 2πf</div>
 </div></div><h3>Назначение и границы применимости</h3>
 <p>Комплекс предназначен для исследования моделей, обучения и подготовки инженерных решений. Базовый EI-ввод охватывает газы и вещества, доступные испарению или термодесорбции без неприемлемого изменения состава. Универсальность для любых матриц и точные изотопные отношения не заявляются. Численные проверки модели не заменяют испытаний: герметичность, прочность, чистота пробы и аналитические характеристики подтверждаются только на приборе.</p>
 <h3>Локальная обработка</h3>
-<p>Расчёты выполняются в браузере на JavaScript. Реакции и измерения обрабатываются локально; приложение не отправляет их на внешние серверы. Сборка dist/control_panel.html предназначена для автономного запуска.</p>
+<p>Расчёты выполняются на вашем устройстве. Программа не отправляет реакции и измерения на сервер. Файл Quadrex.html можно открыть в браузере без подключения к интернету.</p>
 <details class="qx-notices">
   <summary id="qx-license-title">Лицензии компонентов</summary>
   <div id="qx-library-licenses" lang="en" translate="no">
@@ -817,11 +824,27 @@ U = a·m·ω²·r₀² / (8·e), ω = 2πf</div>
     </div>
   </div>
 
-  <footer>Локальное вычислительное ядро. Данные не передаются в сеть. Интерфейс типа HMI/SCADA</footer>
+  <footer>
+    <span class="local-message">Все расчёты выполняются на вашем устройстве.</span>
+    <nav class="sim-shortcuts" aria-label="Управление симулятором">
+      <button type="button" id="gotoInputs" aria-controls="simInputs">Параметры</button>
+      <button type="button" id="mobileRun" aria-controls="kineticsChart spectrumChart"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M4 2V14L14 8Z" fill="currentColor"/></svg><span>Рассчитать</span></button>
+      <button type="button" id="gotoCharts" aria-controls="kineticsPanel">Графики</button>
+    </nav>
+  </footer>
 </div>
 
 <!-- Стопка уведомлений. role=status + aria-live=polite: экранный диктор дочитывает текущую фразу
      и только потом произносит новое сообщение (assertive перебивал бы чтение параметров). -->
+<dialog id="saveResultDialog" aria-labelledby="saveResultTitle" aria-describedby="saveResultNote">
+  <h2 id="saveResultTitle"></h2>
+  <p id="saveResultNote"></p>
+  <form method="dialog">
+    <button type="submit" value="update" id="pngUpdate" autofocus>Пересчитать и сохранить</button>
+    <button type="submit" value="previous" id="pngPrevious"></button>
+    <button type="submit" value="cancel">Отмена</button>
+  </form>
+</dialog>
 <div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
 <div class="modal-overlay" id="builderOverlay" role="dialog" aria-modal="true" aria-labelledby="builderTitle">
   <div class="modal-box">
@@ -993,6 +1016,7 @@ U = a·m·ω²·r₀² / (8·e), ω = 2πf</div>
 <script src="src/ui/measurement-editor.js"></script>
 <script src="src/ui/component-passports.js"></script>
 <script src="src/ui/engineering-plots.js"></script>
+<script src="src/ui/results.js"></script>
 <script src="src/io/export.js"></script>
 <script src="src/io/datasheets.js"></script>
 <!-- Справочник элементов идёт ПЕРЕД конструктором: конструктор берёт из него готовые частицы.
