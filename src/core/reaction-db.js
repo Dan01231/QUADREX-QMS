@@ -10,7 +10,7 @@ const EI_ELECTRON_U = 0.000548579909;
 const REACTION_DB = {
   fe_ce_redox: {
     name: "Fe²⁺ / Ce⁴⁺ — перенос электрона",
-    description: "Редокс-реакция через короткоживущий заряженный интермедиат. Все частицы — ионы, все видны квадруполю.",
+    description: "Ион железа Fe²⁺ отдаёт электрон иону церия Ce⁴⁺. В ходе реакции на короткое время образуется промежуточный комплекс.",
     species: {
       "Fe2+": {display:"Fe²⁺", mass:55.845, charge:2, role:"reactant", formula:{Fe:1}},
       "Ce4+": {display:"Ce⁴⁺", mass:140.116, charge:4, role:"reactant", formula:{Ce:1}},
