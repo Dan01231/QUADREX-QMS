@@ -73,9 +73,20 @@ QXConnections.flightView=function({scene,listen,dispose,scrub,play}){
     button.disabled=slider.disabled=!steps;
     last=-1;lastPlay=null;
   }
+  // В адрес передаём только положение в опыте с азотом. Вкладка с ручными
+  // параметрами, автосохранение и опыт с пучком остаются независимыми.
+  function bookmark(i=last){
+    if(!nitrogen||beam||!cursor||meter.hidden||!Number.isInteger(i)||i<0||
+       el('flightSource')?.value!=='nitrogen'||window._sessionApplying)return;
+    const hash='#nitrogen-'+nitrogen.setting+'-'+i;
+    if(window.location.hash!==hash){
+      try{window.history.replaceState(window.history.state,'',hash);}catch{}
+    }
+  }
   function render(index,playing,force){
     if(!cursor||!paths)return;
     const i=Math.max(0,Math.min(steps,index));
+    if(lastPlay===true&&!playing)bookmark(i);
     if(force||lastPlay!==playing||last!==i&&(i===steps||last===steps)){
       const title=playing?label('Пауза','Pause'):i===steps?label('Повторить полёт','Replay flight'):label('Продолжить полёт','Resume flight');
       button.setAttribute('aria-label',title);button.title=title;
@@ -123,6 +134,14 @@ QXConnections.flightView=function({scene,listen,dispose,scrub,play}){
     slider.setAttribute('aria-valuetext',dist+', '+t+', '+metric+' '+n);
   }
   listen(slider,'input',()=>scrub(+slider.value));
+  listen(slider,'change',()=>bookmark(+slider.value));
+  listen(el('flightMass'),'change',()=>bookmark());
+  listen(el('flightSource'),'change',()=>{
+    if(el('flightSource').value==='nitrogen')bookmark();
+    else if(/^#nitrogen-/.test(window.location.hash)){
+      try{window.history.replaceState(window.history.state,'',window.location.href.split('#')[0]);}catch{}
+    }
+  });
   listen(button,'click',play);
   return {open,close,load,render,steps:()=>steps,index:()=>last};
 };
