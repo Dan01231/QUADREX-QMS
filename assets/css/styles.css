@@ -579,61 +579,58 @@
     white-space:pre-wrap;}
   .log b{color:var(--amber);}
 
-  /* ---- технологическая схема ---- */
-  /* Контейнер схемы прокручивается по горизонтали. У самого <svg> ширина 100% и max-width в
-     пикселях (их задаёт renderFlowDiagram), поэтому на широком окне прокрутки нет вовсе. Предел
-     сжатия — min-width:min(760px, натуральная ширина), он тоже стоит инлайном из
-     renderFlowDiagram: сжатие схемы определяет ширина КОНТЕЙНЕРА, а не окна (при сайдбаре
-     264…360px рабочая область уже окна на 300…400px), поэтому медиазапрос по ширине окна здесь
-     не подходит — он либо срабатывал бы рано, либо пропускал бы полосу 900…1100px, где схема
-     уже сжата. Как только контейнер уже предела, схема перестаёт сжиматься и уезжает под палец.
-     touch-action:pan-x pan-y — чтобы этот свайп не отбирал у страницы вертикальную прокрутку. */
-  #flowDiagram{width:100%; overflow-x:auto; overscroll-behavior-x:contain; touch-action:pan-x pan-y;}
-  .flow-box{fill:var(--bg-panel-raised); stroke:var(--border); stroke-width:1.5; rx:8;}
-  .flow-label{fill:var(--text-primary); font-family:'Manrope','Segoe UI',sans-serif; font-size:12px; text-anchor:middle;}
-  .flow-sublabel{fill:var(--text-dim); font-family:'JetBrains Mono',monospace; font-size:9px; text-anchor:middle;}
-  .flow-pipe{fill:none; stroke:var(--border); stroke-width:3;}
-  .flow-dot{fill:var(--amber);}
-  /* Подсветка блока: класс .lit навешивает секвенсор (src/ui/flow-diagram.js)
-     только по команде «Запустить симуляцию». Цвет — янтарный акцент темы. */
-  .flow-stage .flow-box,
-  .flow-stage .flow-label,
-  .flow-stage .flow-sublabel{transition:stroke .25s ease-out, stroke-width .25s ease-out, fill .25s ease-out, filter .25s ease-out;}
-  .flow-stage.lit .flow-box{stroke:var(--amber); stroke-width:2;
-    filter:drop-shadow(0 0 9px rgba(var(--amber-rgb),.65));}
-  .flow-stage.lit .flow-label{fill:var(--amber);}
-  .flow-stage.lit .flow-sublabel{fill:var(--amber-dim);}
-  @media (prefers-reduced-motion: reduce){
-    .flow-stage .flow-box,
-    .flow-stage .flow-label,
-    .flow-stage .flow-sublabel{transition:none;}
+  /* Два разных процесса. Верхние стрелки обозначают реакции, нижние — движение пробы и передачу сигнала. */
+  #flowDiagram{
+    container-type:inline-size;width:100%;font-size:14px;color:var(--text-primary);
+    --edge-color:var(--text-dim);--metal:#506984;--surface2:var(--bg-panel-raised);--surface:var(--bg-panel);
+    --warm:var(--amber);--blue:#83c6ff;--rule:var(--border-strong);
+    --goldedge:#e3c584;--goldlight:#ffecbe;--golddark:#6c491e;--gold:#d6a352;
   }
-  /* Возвратная линия («рецикл»): частица из правой колонки расходуется в одной из реакций,
-     то есть снова входит в реактор. Пунктир и половинная толщина — чтобы линия читалась как
-     служебная связь, а не как основной поток.
-     ФАЗА 24: линия участвует в проходе. Раньше она была вне секвенсора и на подсвеченной схеме
-     оставалась серой — путь выглядел погасшим. Теперь у возвратов своя последняя ступень
-     (data-flow-stage="5"), и на ней линия со стрелкой перекрашиваются в янтарный.
-     stroke-linecap:round у пунктира: скруглённые штрихи на дуге угла не выглядят рублеными.
-     Подсветка меняет цвет и прозрачность, но НЕ толщину: подросшая на подсветке линия дёргала бы
-     геометрию скруглений, а рядом с ней в ту же секунду идёт бегущая точка. */
-  .flow-recycle{fill:none; stroke:var(--border); stroke-width:1.6; stroke-dasharray:5 4;
-    opacity:.75; stroke-linejoin:round; stroke-linecap:round;}
-  .flow-recycle-arrow{fill:var(--border); opacity:.75;}
-  .flow-recycle-label{fill:var(--text-dim); font-family:'JetBrains Mono',monospace; font-size:9px;}
-  .flow-stage .flow-recycle,
-  .flow-stage .flow-recycle-arrow{transition:stroke .25s ease-out, fill .25s ease-out, opacity .25s ease-out;}
-  .flow-stage.lit .flow-recycle{stroke:var(--amber); opacity:1;}
-  .flow-stage.lit .flow-recycle-arrow{fill:var(--amber); opacity:1;}
-
-  /* Точка на возврате бледнее основной: возврат — служебная связь, и его точка не должна спорить
-     с точками основного потока. Радиус меньше (3 против 4), но он стоит в разметке, а не здесь:
-     геометрические свойства SVG в CSS (r, cx, cy) поддерживаются не везде, а точка обязана быть
-     видимой в любом браузере. */
-  .flow-dot-recycle{fill:var(--amber-dim);}
-  @media (prefers-reduced-motion: reduce){
-    .flow-stage .flow-recycle,
-    .flow-stage .flow-recycle-arrow{transition:none;}
+  html[data-theme="light"] #flowDiagram{
+    --metal:#b8c9d7;--surface:var(--bg-panel-raised);--surface2:var(--bg-panel);
+    --edge-color:#466280;--blue:#0e6ea4;--warm:#9d5308;--goldedge:#8a591b;--goldlight:#ffe7a9;--gold:#e6b960;
+  }
+  .qf-chemistry{margin:12px 0 15px;display:grid;gap:8px}
+  .qf-reaction,.qf-line{display:grid;text-align:center;align-items:start;grid-template-columns:minmax(0,1fr) 42px minmax(0,1fr)}
+  .qf-chain{grid-template-columns:minmax(0,1fr) 42px minmax(0,1.18fr) 42px minmax(0,1fr)}
+  .qf-reaction+.qf-reaction{border-top:1px dashed var(--border);padding-top:8px}
+  .qf-species,.qf-name{display:grid;gap:3px;justify-items:center;min-width:0;overflow-wrap:anywhere}
+  .qf-species{border-radius:7px;padding:4px}
+  .qf-species strong{font-size:clamp(17px,2.8cqi,22px);font-weight:650;line-height:1.36;max-width:100%}
+  .qf-chain .qf-species:nth-child(3) strong{color:var(--warm)}
+  .qf-species>span,.qf-name>span,.qf-head>span{font-size:12.5px;line-height:1.45;color:var(--text-dim)}
+  .qf-head{border-top:1px solid var(--border);padding-top:13px;display:flex;align-items:center;justify-content:space-between;gap:4px 10px;flex-wrap:wrap}
+  .qf-head h3{font:700 15px/1.35 'Manrope','Segoe UI',sans-serif;letter-spacing:normal;margin:0;color:var(--text-primary);text-transform:none}
+  .qf-head>span{font:12px/1.5 'JetBrains Mono',monospace}
+  .qf-line{grid-template-columns:minmax(0,1fr) 32px minmax(0,1fr) 32px minmax(0,1fr) 32px minmax(0,1fr);margin-top:11px}
+  .qf-arrow{width:100%;height:20px;margin-top:8px;overflow:visible;fill:none;stroke:var(--warm);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .qf-line .qf-arrow{margin-top:27px}
+  .qf-signal{stroke:var(--blue)}
+  .qf-device{display:grid;gap:6px;justify-items:center;align-items:center;color:inherit;background:none;padding:3px 0;border-radius:8px;border:0;font:inherit;min-width:0;width:100%}
+  button.qf-device{cursor:pointer}
+  button.qf-device b{border-bottom:1px dotted var(--text-dim)}
+  button.qf-device:is(:hover,:focus-visible){background:var(--bg-panel-raised);box-shadow:inset 0 0 0 1px var(--border-strong)}
+  button.qf-device:is(:hover,:focus-visible) b{color:var(--amber);border-color:currentColor}
+  .qf-name b{font-size:14px;line-height:1.35;color:var(--text-primary);font-weight:650}
+  .qf-info{font-size:13px;color:var(--text-dim);margin:10px 0 0;line-height:1.6}
+  .qf-drawing{display:block;width:100%;max-width:128px;height:68px;fill:none;stroke-linecap:round;stroke-linejoin:round}
+  .qf-drawing path{vector-effect:non-scaling-stroke}
+  .qf-drawing :is(.metal,.lit,.edge){stroke:var(--edge-color);stroke-width:1}
+  .qf-drawing .metal{fill:var(--metal)}
+  .qf-drawing .lit{fill:var(--surface2)}
+  .qf-drawing .ions{fill:var(--warm)}
+  .qf-drawing :is(.warm,.spray){stroke:var(--warm);stroke-width:1.55}
+  .qf-drawing .blue{stroke:var(--blue);stroke-width:1.65}
+  .qf-drawing .spray{stroke-dasharray:2 3;stroke-width:.9}
+  .qf-drawing .gridline{stroke:var(--rule);stroke-width:.8}
+  html[data-a11y] :is(.qf-species>span,.qf-name>span,.qf-name b,.qf-head>span,.qf-info){font-size:15px}
+  @container(max-width:560px){
+    .qf-line,.qf-reaction{display:flex;flex-direction:column;text-align:left;align-items:stretch;gap:2px}
+    .qf-device,.qf-species{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);align-items:center;justify-items:start;gap:12px;padding:1px 0;text-align:left}
+    .qf-species strong{justify-self:center;text-align:center;font-size:16px}
+    .qf-name{justify-items:start}
+    .qf-drawing{width:100%;height:54px;justify-self:center}
+    .qf-arrow,.qf-line .qf-arrow{width:24px;height:20px;transform:rotate(90deg);margin:0 0 0 calc(21% - 12px)}
   }
 
  /* ---- Модальное окно и Конструктор ---- */
@@ -1172,18 +1169,7 @@
        верхней полосы задан в базовом правиле в процентах (50% − 21px, см. .viz3d-readout)
        и работает на любой ширине сам. */
     .viz3d-readout{min-width:150px; padding:10px 12px;}
-    /* Подписи технологической схемы крупнее ИМЕННО с этого порога: здесь схема упирается в
-       предел сжатия. Ширина её контейнера = окно − сайдбар (28vw) − поля .main (2×24) − поля
-       .panel с рамкой (2×18+2) = 0,72·W − 86; предел 760px (min-width из renderFlowDiagram)
-       достигается при W ≈ 1175px, ниже масштаб стоит на 760/990 = 0,768 и схема уезжает под
-       палец. При 12/9 единицах viewBox это дало бы 9,2/6,9px — мелко; 13/10 единиц дают
-       10,0/7,7px. Порог именно 1180px: при 1180px контейнер 763px, то есть область предела
-       накрыта целиком, а при пороге 1100px осталась бы полоса 1100…1175px, где схема уже
-       сжата до упора, а подписи ещё мелкие.
-       Запас внутри блока: 16 знаков (FLOW_LABEL_MAX) кеглем 13 единиц пропорциональным
-       Space Grotesk (≈0,545 единицы на знак) — около 113 единиц при ширине блока 130. */
-    .flow-label{font-size:13px;}
-    .flow-sublabel{font-size:10px;}
+
   }
 
   @media (max-width:900px){
@@ -1920,4 +1906,75 @@ label.settings-row-label,.color-field input,.toggle-row label{cursor:pointer}
 @media(max-width:420px){
   .qx-presets label{padding:10px 7px;gap:4px 6px;font-size:13px}
   .qx-presets label small{font-size:11px}
+}
+
+/* Текущий и зафиксированный расчёты */
+#page-sim .panel-head{align-items:center;flex-wrap:wrap;gap:8px 14px}
+#page-sim .panel-head h2{line-height:1.35}
+#page-sim .panel-head .result-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#page-sim .panel-head .export-btn{margin-left:0!important;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;line-height:1.35;font-size:12px;font-weight:650;white-space:normal}
+#page-sim .panel-head .export-btn .btn-ico{margin:0;width:15px;height:15px}
+.result-panel{container:results / inline-size}
+#page-sim .panel-head .xls-action{margin-right:3px}
+@container results (max-width:395px) {
+  #page-sim .panel-head .result-actions{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px}
+  #page-sim .result-actions .xls-action{display:none}
+  #page-sim .panel-head .result-actions .export-btn{padding:6px 8px;min-height:42px;height:100%;line-height:1.35;text-wrap:balance}
+  #page-sim .panel-head .result-actions .export-btn:not(#freezeRun){min-width:57px}
+}
+#page-sim .panel-head #freezeRun{border-color:var(--border-strong);color:var(--text-primary)}
+#page-sim .panel-head #freezeRun[aria-pressed=true]{color:var(--amber);border-color:rgba(var(--amber-rgb),.69);background:rgba(var(--amber-rgb),.1)}
+#page-sim #freezeRun:disabled{opacity:.6;cursor:default;background:none}
+.calc-context,.run-key{font-size:12.5px;color:var(--text-dim);line-height:1.5;margin:0 0 10px}
+.calc-context{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 18px}
+#solverCaption{padding-right:4px;list-style:none;display:flex;gap:10px;align-items:center;width:fit-content;line-height:1.5;cursor:pointer}
+#solverCaption::-webkit-details-marker{display:none}
+#solverCaption::after{content:"";width:7px;height:7px;border-bottom:1.6px solid currentColor;border-right:1.6px solid currentColor;transform:translateY(-2px) rotate(45deg);flex-shrink:0}
+#solverDetails[open] #solverCaption::after{transform:translateY(2px) rotate(225deg)}
+#solverCaption:hover,#solverDetails[open] #solverCaption{color:var(--text-primary)}
+#stepDetails{margin-top:5px;font-variant-numeric:tabular-nums}
+#pendingParams{color:var(--amber)}
+.run-key:not([hidden]){display:flex;gap:5px 21px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.run-now,.run-before{display:inline-flex;align-items:center;gap:9px;font-weight:650;color:var(--text-primary);min-width:0;overflow-wrap:anywhere}
+.run-now:before,.run-before:before{content:"";display:block;width:24px;flex:none;border-top:2px solid currentColor}
+.run-before:before{border-top-style:dashed}
+.run-info{color:var(--text-dim)}
+#kineticsPanel,#simInputs{scroll-margin-block-start:12px}
+#title-kineticsChart:focus:not(:focus-visible),#simInputs:focus{outline:none}
+#saveResultDialog{padding:26px 26px 16px;max-width:425px;width:calc(100% - 30px);color:var(--text-primary);background:var(--bg-panel);border:1px solid var(--border-strong);border-radius:16px;box-shadow:0 28px 84px #0006;margin:auto;max-height:calc(100% - 28px);overscroll-behavior:contain}
+#saveResultDialog::backdrop{background:rgba(5,10,16,.66);backdrop-filter:blur(2px)}
+#saveResultDialog h2{font-size:20px;line-height:1.35;font-weight:760;margin:0 0 12px;letter-spacing:-.02em}
+#saveResultDialog p{font-size:15px;line-height:1.55;color:var(--text-dim);margin:0 0 23px}
+#saveResultDialog form{display:grid;gap:10px}
+#saveResultDialog button,.sim-shortcuts button{font:inherit;cursor:pointer;display:flex;gap:7px;align-items:center;justify-content:center;min-width:0;min-height:44px;border-radius:8px;padding:8px 12px;border:1px solid transparent;font-weight:650;line-height:1.3;color:var(--text-primary);background:none}
+#saveResultDialog button{font-size:14px}
+#saveResultDialog #pngUpdate,.sim-shortcuts #mobileRun{background:var(--amber);color:var(--on-accent)}
+#saveResultDialog #pngPrevious{border-color:var(--border-strong);background:var(--bg-panel-raised)}
+#saveResultDialog [value=cancel]{color:var(--text-dim)}
+#saveResultDialog button:hover,.sim-shortcuts button:hover{background:rgba(var(--amber-rgb),.11);filter:brightness(1.08)}
+#saveResultDialog #pngPrevious:hover{border-color:var(--amber)}
+#saveResultDialog button:focus-visible,.sim-shortcuts button:focus-visible,#solverCaption:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+.sim-shortcuts,.touch-instruction{display:none}
+@media(pointer:coarse){
+  .chart-nav-hint{font-family:inherit;font-size:12px;line-height:1.5}
+  .chart-nav-hint .mouse-instruction{display:none}
+  .chart-nav-hint .touch-instruction{display:inline}
+}
+@media (max-width:900px){
+  .app:has(#page-sim.active) footer{background:var(--bg-panel);padding:7px max(10px,env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));z-index:2}
+  .app:has(#page-sim.active) footer .local-message,#page-sim #runBtn{display:none}
+  .app:has(#page-sim.active) .sim-shortcuts{display:grid;grid-template-columns:1fr minmax(130px,1.4fr) 1fr;gap:5px;max-width:560px;margin:auto;font:650 14px/1.25 'Manrope','Segoe UI',sans-serif}
+  .sim-shortcuts button{padding:6px 4px;color:var(--text-dim)}
+  .sim-shortcuts #mobileRun:disabled{opacity:.7;cursor:progress}
+  #solverCaption{min-height:32px}
+  #page-sim .panel-head .export-btn{min-height:38px}
+  .app:has(#page-sim.active) ~ .toast-container{bottom:calc(73px + env(safe-area-inset-bottom))}
+}
+@media (max-width:420px){
+  .app:has(#page-sim.active) .sim-shortcuts{font-size:13px;grid-template-columns:1fr minmax(116px,1.32fr) .86fr;gap:3px}
+  .sim-shortcuts button{gap:4px;padding-inline:2px}
+  #page-sim .panel-head .result-actions{gap:6px}
+  #page-sim .panel-head .export-btn{padding:5px 8px;font-size:11.5px}
+  #saveResultDialog{padding:21px 18px 11px}
+  .run-key:not([hidden]){gap:6px 12px}
 }
